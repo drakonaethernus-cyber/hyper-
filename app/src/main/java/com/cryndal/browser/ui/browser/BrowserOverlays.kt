@@ -33,6 +33,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -1890,7 +1892,7 @@ fun HistorySheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsSheet(
     active: List<ActiveDownloadSnapshot>,
@@ -2307,12 +2309,18 @@ fun DownloadsSheet(
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(onClick = {
-                                    if (selecting) {
-                                        val k = recKey(rec)
-                                        selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k
-                                    } else openAction()
-                                })
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selecting) {
+                                            val k = recKey(rec)
+                                            selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k
+                                        } else openAction()
+                                    },
+                                    onLongClick = {
+                                        selecting = true
+                                        selectedKeys = selectedKeys + recKey(rec)
+                                    }
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
