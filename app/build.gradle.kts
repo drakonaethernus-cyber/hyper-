@@ -100,8 +100,8 @@ android {
         applicationId = "com.hyper.browser"
         minSdk = 21
         targetSdk = 36
-        versionCode = 160763
-        versionName = "2.0.60"
+        versionCode = 160764
+        versionName = "2.0.61"
         resourceConfigurations += listOf("en", "bn", "pt")
     }
 
