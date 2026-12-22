@@ -249,6 +249,20 @@
       var syn = document.getElementById("__hyper_synopsis");
       if (syn) syn.remove();
     };
+    // Limpeza: esconde o que suja a tela, menos player e download.
+    var junk = /telegram|assinar vip|alugue a api|xtream|entre agora|grupo do/i;
+    var els = document.querySelectorAll("header, nav, footer, [class*='banner'], [class*='popup'], [id*='banner']");
+    for (var j = 0; j < els.length; j++) els[j].style.display = "none";
+    var all = document.querySelectorAll("div, section, aside, a, button");
+    for (var k = 0; k < all.length; k++) {
+      var el = all[k];
+      if (el.id === "__hyper_player_theme" || el.id === "__hyper_synopsis") continue;
+      if (el.querySelector("video, iframe")) continue;
+      var t = clean(el.textContent);
+      if (t.length < 120 && junk.test(t) && !/download/i.test(t)) {
+        el.style.display = "none";
+      }
+    }
     // Sinopse: paragrafo mais longo da pagina, exibido no tema do Hyper.
     var best = "";
     var ps = document.querySelectorAll("p");
@@ -274,6 +288,7 @@
   function run() {
     try {
       var kind = detect();
+      if (kind === "inicial" && mediaScore() < 3) return;
       if (kind === "inicial") build(kind, cards());
       else if (kind === "lista") build(kind, episodeLinks());
       else if (kind === "player") themePlayer();
@@ -312,7 +327,9 @@
   var tries = 0;
   function attempt() {
     var k = detect();
-    if (k === "inicial" || k === "lista") hideSite();
+    var mediaHint = /anime|serie|filme|episodio|assistir|dorama|novela|desenho/.test(
+      norm(location.pathname + " " + document.title));
+    if ((k === "lista") || (k === "inicial" && mediaHint)) hideSite();
     else showSite();
     skeleton();
     var existing = document.getElementById("__hyper_overlay");
