@@ -1255,7 +1255,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val uri = request?.url ?: return null
             val u = uri.toString()
-            noteMedia(view, u, request?.requestHeaders)
+            noteMedia(view, u, request?.requestHeaders, tab.url)
             val isMain = request?.isForMainFrame ?: false
             val accept = request?.requestHeaders?.get("Accept")
                 ?: request?.requestHeaders?.get("accept")
@@ -5780,7 +5780,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         ): WebResourceResponse? {
                             val u = request?.url?.toString().orEmpty()
                             if (u.startsWith("http")) {
-                                noteMedia(view, u, request?.requestHeaders)
+                                noteMedia(view, u, request?.requestHeaders, pageUrl)
                                 VideoHunter.record(u, "rede", pageUrl)
                                 // Documento de quadro interno (servidor/player):
                                 // camada seguinte para atravessar se nada tocar.
@@ -6673,13 +6673,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun noteMedia(view: WebView?, url: String?, headers: Map<String, String>? = null) {
+    // ATENCAO: chamado de shouldInterceptRequest e de @JavascriptInterface,
+    // que rodam FORA da thread principal. Nunca chamar metodo da WebView
+    // aqui (view.url, view.settings...): a URL da pagina vem por parametro.
+    private fun noteMedia(
+        view: WebView?,
+        url: String?,
+        headers: Map<String, String>? = null,
+        pageUrl: String? = null
+    ) {
         if (view == null || url == null) return
+        val pageRef = pageUrl?.takeIf { it.startsWith("http") }
+            ?: headers?.get("Referer") ?: headers?.get("referer") ?: ""
         val u = url.substringBefore('#')
         val low = u.lowercase(Locale.US)
         val path = low.substringBefore('?')
         if (path.endsWith(".ts") || path.endsWith(".m4s") || path.endsWith(".cmfv") || path.endsWith(".cmfa")) {
-            VideoHunter.noteLayer(view.url.orEmpty(), "segmento visto, manifesto procurado")
+            VideoHunter.noteLayer(pageRef, "segmento visto, manifesto procurado")
             return
         }
         if ("googlevideo.com/videoplayback" in low && ("&range=" in low || "?range=" in low)) return
@@ -6700,7 +6710,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
-        VideoHunter.record(u, "rede", view.url.orEmpty())
+        VideoHunter.record(u, "rede", pageRef)
         synchronized(sniffed) {
             val map = sniffed.getOrPut(view) { LinkedHashMap() }
             map.remove(u)
@@ -7006,7 +7016,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         @JavascriptInterface
         fun report(url: String?, source: String?, pageUrl: String?) {
             val src = source.orEmpty()
-            val pageRef = pageUrl?.takeIf { it.startsWith("http") } ?: page.url.orEmpty()
+            // Thread do JS: page.url/page.settings aqui derrubam o app.
+            val pageRef = pageUrl?.takeIf { it.startsWith("http") }
+                ?: activeHolder()?.url.orEmpty()
             if (src.startsWith("mediasource:") || src.startsWith("blob:")) {
                 VideoHunter.noteLayer(pageRef, "$src sem endereço direto")
                 return
@@ -7015,13 +7027,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             noteMedia(page, found.url, mapOf(
                 "Referer" to pageRef,
                 "Origin" to (originKeyOf(pageRef) ?: ""),
-                "User-Agent" to (page.settings.userAgentString ?: uaMobile)
-            ))
+                "User-Agent" to uaMobile
+            ), pageRef)
         }
 
         @JavascriptInterface
         fun drm(pageUrl: String?) {
-            VideoHunter.noteDrm(pageUrl ?: page.url.orEmpty())
+            VideoHunter.noteDrm(pageUrl ?: activeHolder()?.url.orEmpty())
         }
 
         @JavascriptInterface
@@ -7031,7 +7043,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val currentPage = activeHolder()?.url
             if (isInlinePlaybackFallback(currentPage) ||
                 isWebOnlyVideoHost(currentPage) ||
-                isWebOnlyVideoHost(page.url) ||
                 isWebOnlyStreamOrHost(url)
             ) return false
             var u = url
