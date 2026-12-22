@@ -131,6 +131,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cryndal.browser.R
 import com.cryndal.browser.ai.AiAttachment
 import com.cryndal.browser.ai.AiChatSession
@@ -152,6 +154,40 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * Full-screen panel for menu lists (media, downloads, history, bookmarks
+ * and the other list panels). The phone back button/gesture closes only
+ * the panel, never the tab or the app. Small confirmations stay dialogs.
+ */
+@Composable
+internal fun FullScreenPanel(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    BackHandler { onDismiss() }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                content()
+            }
+        }
+    }
+}
 
 @Composable
 fun TabSwitcherOverlay(
@@ -1699,10 +1735,10 @@ fun BookmarksSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -1732,7 +1768,7 @@ fun BookmarksSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.height(360.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.url }) { rec ->
@@ -1780,10 +1816,10 @@ fun HistorySheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -1821,7 +1857,7 @@ fun HistorySheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.height(360.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.url }) { rec ->
@@ -1880,14 +1916,10 @@ fun DownloadsSheet(
     }
     val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = cs.surfaceContainerLow
-    ) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .navigationBarsPadding()
@@ -2003,7 +2035,7 @@ fun DownloadsSheet(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 430.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(showActive, key = { it.id }) { task ->
@@ -2398,10 +2430,10 @@ fun SavedPagesSheet(
     onDismiss: () -> Unit
 ) {
     val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -2418,7 +2450,7 @@ fun SavedPagesSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.height(360.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(pages, key = { it.id }) { p ->
@@ -2470,10 +2502,10 @@ fun ResourceSnifferSheet(
         if (filter == "all") items else items.filter { it.kind == filter }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -2512,7 +2544,7 @@ fun ResourceSnifferSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.height(360.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.url }) { res ->
@@ -2582,10 +2614,10 @@ fun NetworkLogSheet(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -2613,7 +2645,7 @@ fun NetworkLogSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.height(380.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(logs, key = { it.id }) { entry ->
@@ -2792,14 +2824,10 @@ fun AiAssistantSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = cs.surfaceContainerLow
-    ) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -4292,14 +4320,10 @@ fun ExtractedLinksSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = cs.surfaceContainerLow
-    ) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .navigationBarsPadding()
@@ -4349,7 +4373,7 @@ fun ExtractedLinksSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 400.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.url }) { item ->

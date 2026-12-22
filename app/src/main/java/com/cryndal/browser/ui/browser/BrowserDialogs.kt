@@ -307,13 +307,10 @@ fun MediaPickerSheet(
         onDownload(item)
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
+    FullScreenPanel(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
@@ -435,7 +432,7 @@ fun MediaPickerSheet(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 180.dp, max = 380.dp),
+                                .weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(videos, key = { it.url }) { m ->
@@ -465,7 +462,7 @@ fun MediaPickerSheet(
                             columns = GridCells.Fixed(2),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 200.dp, max = 400.dp),
+                                .weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -495,7 +492,7 @@ fun MediaPickerSheet(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 180.dp, max = 380.dp),
+                                .weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(audios, key = { it.url }) { m ->
@@ -516,7 +513,7 @@ fun MediaPickerSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 160.dp, max = 380.dp),
+                            .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(files, key = { it.url }) { m ->
