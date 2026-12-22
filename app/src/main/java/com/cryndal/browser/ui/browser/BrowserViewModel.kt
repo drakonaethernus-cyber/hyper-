@@ -89,6 +89,7 @@ import com.cryndal.browser.ai.AiThinkingLevel
 import com.cryndal.browser.ai.HyperAiRepository
 import com.cryndal.browser.ai.CustomApiProvider
 import com.cryndal.browser.core.AdBlock
+import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.AdBlockDecision
 import com.cryndal.browser.core.ApkProvider
 import com.cryndal.browser.core.BrowserRole
@@ -6142,16 +6143,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private var pendingDownloadFolder: String = "Download"
 
     fun proceedDownload(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String = pendingDownloadFolder) {
-        val pref = prefs.getString("dlmgr", "builtin") ?: "builtin"
-        val apps = DownloadApps.list(appCtx, url, mime)
-        if (pref == "builtin" || pref == "internal" || apps.isEmpty()) {
-            Downloader.start(appCtx, url, ua, cd, mime, length, activeHolder()?.url, folder)
-            return
+        try {
+            val pref = prefs.getString("dlmgr", "builtin") ?: "builtin"
+            val apps = DownloadApps.list(appCtx, url, mime)
+            if (pref == "builtin" || pref == "internal" || apps.isEmpty()) {
+                Downloader.start(appCtx, url, ua, cd, mime, length, activeHolder()?.url, folder)
+                return
+            }
+            if (pref != "ask") {
+                if (DownloadApps.open(appCtx, pref, url, mime)) return
+            }
+            _downloadPicker.value = DownloadPickerData(url, ua, cd, mime, length, apps)
+        } catch (e: Throwable) {
+            CrashLog.record(appCtx, "download-confirmar", e)
+            _toastEvents.tryEmit("Não foi possível iniciar o download. Tente de novo.")
         }
-        if (pref != "ask") {
-            if (DownloadApps.open(appCtx, pref, url, mime)) return
-        }
-        _downloadPicker.value = DownloadPickerData(url, ua, cd, mime, length, apps)
     }
 
     fun togglePauseDownload(id: String) {

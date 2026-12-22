@@ -10,6 +10,9 @@ package com.cryndal.browser.ui.settings
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -42,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -93,6 +97,7 @@ import com.cryndal.browser.core.AppLanguage
 import com.cryndal.browser.core.BrowserRole
 import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.Langs
+import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.PrefsStore
 import com.cryndal.browser.core.RefreshRate
 import com.cryndal.browser.core.Trace
@@ -217,6 +222,7 @@ fun SettingsScreen(
     var showStartupDialog by remember { mutableStateOf(false) }
     var confirmClearKey by remember { mutableStateOf<String?>(null) }
     var diagDialogText by remember { mutableStateOf<String?>(null) }
+    var showCrashLog by remember { mutableStateOf(false) }
     var pendingUpdatePrompt by remember { mutableStateOf<UpdatePromptData?>(null) }
 
     var showCreateBackupDialog by remember { mutableStateOf(false) }
@@ -842,6 +848,15 @@ fun SettingsScreen(
                                     }
                                 }.start()
                             }
+                        )
+                        SectionDivider()
+                        SettingsRow(
+                            iconRes = R.drawable.ic_bug_report,
+                            title = "Diagnóstico",
+                            subtitle = "Registro da última falha",
+                            tag = "settings_crash_log_row",
+                            trailingChevron = true,
+                            onClick = { showCrashLog = true }
                         )
                     }
                 }
@@ -1771,6 +1786,42 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showBugReportDialog = false }) { Text(Lang.t("বাতিল")) }
+            }
+        )
+    }
+
+    if (showCrashLog) {
+        val crashText = remember(showCrashLog) {
+            CrashLog.read(context) ?: "Nenhuma falha registrada."
+        }
+        AlertDialog(
+            onDismissRequest = { showCrashLog = false },
+            title = { Text("Diagnóstico") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SelectionContainer {
+                        Text(crashText, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("hyper-diagnostico", crashText))
+                        Toast.makeText(context, "Diagnóstico copiado", Toast.LENGTH_SHORT).show()
+                    } catch (_: Throwable) {
+                    }
+                }) { Text("Copiar") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        CrashLog.clear(context)
+                        showCrashLog = false
+                    }) { Text("Limpar") }
+                    TextButton(onClick = { showCrashLog = false }) { Text("Fechar") }
+                }
             }
         )
     }

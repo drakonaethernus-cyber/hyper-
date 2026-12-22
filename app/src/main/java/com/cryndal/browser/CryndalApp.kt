@@ -15,6 +15,7 @@ package com.cryndal.browser
 
 import android.app.Application
 import com.cryndal.browser.core.AdBlock
+import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.PrefsStore
 import com.cryndal.browser.core.Trace
@@ -23,6 +24,7 @@ import com.cryndal.browser.security.Backup
 class HyperApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         PrefsStore.migrateLegacyData(this)
         Backup.applyPendingWebViewRestore(this)
         Trace.init(this)

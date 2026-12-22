@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.widget.Toast
+import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.PrefsStore
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -220,7 +221,12 @@ object Downloader {
                 put("relative_path", folder)
                 put("is_pending", 1)
             }
-            val uri = context.contentResolver.insert(collection, cv) ?: return null
+            val uri = try {
+                context.contentResolver.insert(collection, cv)
+            } catch (e: Throwable) {
+                CrashLog.record(context, "download-publicar", e)
+                null
+            } ?: return null
             var copied = 0L
             try {
                 val out = context.contentResolver.openOutputStream(uri, "w") ?: run {
@@ -250,7 +256,13 @@ object Downloader {
                 put("is_pending", 0)
                 put("_display_name", finalName)
             }
-            context.contentResolver.update(uri, done, null, null)
+            try {
+                context.contentResolver.update(uri, done, null, null)
+            } catch (e: Throwable) {
+                CrashLog.record(context, "download-publicar", e)
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Throwable) {}
+                return null
+            }
             return uri
         }
         val dir = File(Environment.getExternalStorageDirectory(), folder)
@@ -376,19 +388,39 @@ object Downloader {
         folder: String = Environment.DIRECTORY_DOWNLOADS
     ) {
         val appCtx = context.applicationContext
-        Lang.init(appCtx, PrefsStore.prefs(appCtx))
-        val task = Task(fileName(url, contentDisposition, mime), mime, url)
-        task.total = if (len > 0) len else 0L
-        task.selfUpdate = isAppUpdate(url, task.name)
-        task.folder = folder.ifBlank { Environment.DIRECTORY_DOWNLOADS }
-        addTask(task)
-        DownloadService.start(appCtx)
-        Notify.start(appCtx, task)
-        toast(appCtx, Lang.t("ডাউনলোড শুরু হয়েছে: ") + task.name)
+        var task: Task? = null
+        try {
+            Lang.init(appCtx, PrefsStore.prefs(appCtx))
+            val created = Task(fileName(url, contentDisposition, mime), mime, url)
+            task = created
+            created.total = if (len > 0) len else 0L
+            created.selfUpdate = isAppUpdate(url, created.name)
+            created.folder = folder.ifBlank { Environment.DIRECTORY_DOWNLOADS }
+            addTask(created)
+            DownloadService.start(appCtx)
+            Notify.start(appCtx, created)
+            toast(appCtx, Lang.t("ডাউনলোড শুরু হয়েছে: ") + created.name)
 
-        Thread {
-            runDownload(appCtx, url, ua, task, referer)
-        }.start()
+            val worker = Thread {
+                runDownload(appCtx, url, ua, created, referer)
+            }
+            worker.name = "hyper-download"
+            worker.setUncaughtExceptionHandler { _, error ->
+                // Falha da thread de download não derruba o navegador.
+                CrashLog.record(appCtx, "download-thread", error)
+                removeTask(created)
+                try {
+                    Notify.fail(appCtx, created.name, "Não foi possível concluir o download.")
+                } catch (_: Throwable) {
+                }
+                toast(appCtx, "Não foi possível concluir o download. Tente de novo.")
+            }
+            worker.start()
+        } catch (e: Throwable) {
+            CrashLog.record(appCtx, "download-inicio", e)
+            task?.let { removeTask(it) }
+            toast(appCtx, "Não foi possível iniciar o download. Tente de novo.")
+        }
     }
 
     private fun runDownload(
@@ -563,28 +595,37 @@ object Downloader {
             return
         }
 
-        val record = publishFile(ctx, temp, task.name, task.mime, task.folder)
-        try { temp.delete() } catch (_: Exception) {}
-        if (record == null) {
-            removeTask(task)
-            val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
-            Notify.fail(ctx, task.name, msg)
-            toast(ctx, msg)
-            return
-        }
+        try {
+            val record = publishFile(ctx, temp, task.name, task.mime, task.folder)
+            try { temp.delete() } catch (_: Exception) {}
+            if (record == null) {
+                removeTask(task)
+                val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
+                Notify.fail(ctx, task.name, msg)
+                toast(ctx, msg)
+                return
+            }
 
-        task.name = publishedName(ctx, record, task.name)
-        PrefsStore.addDownloadRecord(
-            context = ctx,
-            name = task.name,
-            uri = record.toString(),
-            mime = task.mime,
-            size = task.done,
-            sourceUrl = task.url
-        )
-        removeTask(task)
-        Notify.done(ctx, task, record, task.mime)
-        emitCompleted(task.name, record, task.mime, task.selfUpdate)
+            task.name = publishedName(ctx, record, task.name)
+            PrefsStore.addDownloadRecord(
+                context = ctx,
+                name = task.name,
+                uri = record.toString(),
+                mime = task.mime,
+                size = task.done,
+                sourceUrl = task.url
+            )
+            removeTask(task)
+            Notify.done(ctx, task, record, task.mime)
+            emitCompleted(task.name, record, task.mime, task.selfUpdate)
+        } catch (e: Throwable) {
+            CrashLog.record(ctx, "download-final", e)
+            removeTask(task)
+            try { temp.delete() } catch (_: Throwable) {}
+            val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
+            try { Notify.fail(ctx, task.name, msg) } catch (_: Throwable) {}
+            toast(ctx, msg)
+        }
     }
 
     private fun isAppUpdate(url: String?, name: String?): Boolean {

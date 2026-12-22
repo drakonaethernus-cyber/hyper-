@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.PrefsStore
 
@@ -40,11 +41,11 @@ class DownloadService : Service() {
             }
             try {
                 ContextCompat.startForegroundService(appCtx, intent)
-            } catch (_: Exception) {
-                try {
-                    appCtx.startService(intent)
-                } catch (_: Exception) {
-                }
+            } catch (e: Throwable) {
+                // Sem cair para startService: serviço iniciado em segundo
+                // plano sem promoção derruba o app. O download continua na
+                // thread própria, só sem o serviço em primeiro plano.
+                CrashLog.record(appCtx, "download-servico-inicio", e)
             }
         }
 
@@ -109,14 +110,30 @@ class DownloadService : Service() {
 
         val activeTask = Downloader.primaryTask()
         if (activeTask != null) {
-            val notif = Notify.buildProgressNotification(this, activeTask)
-            promoteForeground(notif)
+            val promoted = try {
+                promoteForeground(Notify.buildProgressNotification(this, activeTask))
+            } catch (e: Throwable) {
+                CrashLog.record(this, "download-servico-notificacao", e)
+                false
+            }
+            if (!promoted) {
+                // Serviço iniciado como primeiro plano que não promove
+                // derruba o processo inteiro. Encerra o serviço; a thread
+                // do download segue sem ele.
+                running = false
+                stopSelf()
+                return START_NOT_STICKY
+            }
             running = true
             return START_STICKY
         }
 
         if (!running) {
-            promoteForeground(Notify.buildIdleNotification(this))
+            try {
+                promoteForeground(Notify.buildIdleNotification(this))
+            } catch (e: Throwable) {
+                CrashLog.record(this, "download-servico-ocioso", e)
+            }
         }
         val detach = action == ACTION_STOP_DETACH
         ServiceCompat.stopForeground(
@@ -133,18 +150,23 @@ class DownloadService : Service() {
         super.onDestroy()
     }
 
-    private fun promoteForeground(notification: Notification) {
+    private fun promoteForeground(notification: Notification): Boolean {
         val type = if (Build.VERSION.SDK_INT >= 29) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         } else {
             0
         }
-        try {
+        return try {
             ServiceCompat.startForeground(this, Notify.ID, notification, type)
-        } catch (_: Exception) {
+            true
+        } catch (e: Throwable) {
+            CrashLog.record(this, "download-servico-promocao", e)
             try {
                 startForeground(Notify.ID, notification)
-            } catch (_: Exception) {
+                true
+            } catch (e2: Throwable) {
+                CrashLog.record(this, "download-servico-promocao", e2)
+                false
             }
         }
     }
