@@ -206,7 +206,11 @@ object VideoHunter {
    els=els.filter(function(el){return visible(el)&&score(el)>=55&&!(el.dataset&&el.dataset.hyperClicked);});
    els.sort(function(a,b){return score(b)-score(a);});
    for(var i=0;i<els.length&&i<3;i++){try{if(els[i].dataset)els[i].dataset.hyperClicked='1';els[i].click();}catch(e){}}
-   doc.querySelectorAll('video').forEach(function(v){try{v.muted=true;v.playsInline=true;var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});
+   doc.querySelectorAll('video').forEach(function(v){try{v.muted=true;v.playsInline=true;var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}
+     // Player que so carrega o stream apos clique no palco (ex.: embed
+     // com capa): clica no video e nas camadas logo acima dele.
+     try{if(!v.dataset.hyperStage){v.dataset.hyperStage='1';v.click();
+       var up=v.parentElement;for(var k=0;k<2&&up;k++){try{up.click();}catch(e){}up=up.parentElement;}}}catch(e){}});
    doc.querySelectorAll('iframe').forEach(function(f){try{if(f.contentDocument)act(f.contentDocument);}catch(e){}});
  }catch(e){}}
  act(document);
