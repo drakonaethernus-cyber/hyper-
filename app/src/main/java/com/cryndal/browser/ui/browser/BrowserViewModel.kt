@@ -174,7 +174,8 @@ data class PlayerLaunchRequest(
     val audioUrl: String = "",
     val origin: String = "",
     val pageUrl: String = "",
-    val qualitiesJson: String = ""
+    val qualitiesJson: String = "",
+    val nextEpisodeUrl: String = ""
 )
 
 private data class MediaRequestMeta(
@@ -584,6 +585,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 12)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
+    private val nextEpisodeByPage = mutableMapOf<String, String>()
     private val _playerEvents = MutableSharedFlow<PlayerLaunchRequest>(extraBufferCapacity = 4)
     val playerEvents: SharedFlow<PlayerLaunchRequest> = _playerEvents.asSharedFlow()
 
@@ -1396,6 +1398,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 tab.pageCommittedAtMs = System.currentTimeMillis()
                 injectCosmeticAndShield(view, url)
                 injectPlayer(view)
+                scanNextEpisode(view, u)
                 if (prefs.getBoolean("js", true)) {
                     if (isRealPage(url)) {
                         injectNotify(view)
@@ -5959,9 +5962,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 audioUrl = audioUrl,
                 origin = origin,
                 pageUrl = pageUrl,
-                qualitiesJson = finalQualitiesJson
+                qualitiesJson = finalQualitiesJson,
+                nextEpisodeUrl = nextEpisodeByPage[pageUrl].orEmpty()
             )
         )
+    }
+
+    private fun scanNextEpisode(view: WebView, pageUrl: String) {
+        val m = Regex("""episodio[-_/]?(\d+)""", RegexOption.IGNORE_CASE).find(pageUrl) ?: return
+        val cur = m.groupValues[1].toIntOrNull() ?: return
+        val js = """(function(){var cur=$cur;var as=document.querySelectorAll('a[href]');
+          for(var i=0;i<as.length;i++){var h=as[i].href;var mm=h.match(/episodio[-_/]?(\d+)/i);
+          if(mm && parseInt(mm[1],10)===cur+1) return h;} return '';})()"""
+        try {
+            view.evaluateJavascript(js) { raw ->
+                val href = raw?.trim()?.removeSurrounding("\"")?.replace("\\/", "/").orEmpty()
+                if (href.startsWith("http") && href != pageUrl) {
+                    nextEpisodeByPage[pageUrl] = href
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun launchFullscreenInPlayer(

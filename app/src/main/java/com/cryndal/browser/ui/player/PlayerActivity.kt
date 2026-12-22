@@ -969,6 +969,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun nextEpisodeUrl(): String? {
+        val scanned = intent.getStringExtra("nextEpisodeUrl").orEmpty()
+        if (scanned.startsWith("http")) return scanned
         val src = pageUrl.ifEmpty { referer }
         if (!src.startsWith("http")) return null
         val patterns = listOf(

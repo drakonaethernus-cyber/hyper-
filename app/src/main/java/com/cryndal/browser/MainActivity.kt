@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
                         putExtra("referer", req.referer)
                         putExtra("origin", req.origin)
                         putExtra("pageUrl", req.pageUrl)
+                        if (req.nextEpisodeUrl.isNotEmpty()) putExtra("nextEpisodeUrl", req.nextEpisodeUrl)
                         putExtra("agent", req.agent)
                         if (req.qualitiesJson.isNotEmpty()) putExtra("qualitiesJson", req.qualitiesJson)
                         if (req.url.startsWith("content://") || req.url.startsWith("file://")) {
