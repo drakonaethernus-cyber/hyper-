@@ -352,7 +352,8 @@ class PlayerActivity : ComponentActivity() {
 
         immersive()
         resetRecoveryFlags()
-        startFromCurrentConfig(resumeMs = 0L)
+        val savedPos = prefs.getLong("watch_pos_" + watchKey(), 0L)
+        startFromCurrentConfig(resumeMs = if (savedPos > 30_000L) savedPos else 0L)
 
         setContent {
             HyperTheme(themeMode = themeMode, materialYou = materialYou) {
@@ -366,7 +367,30 @@ class PlayerActivity : ComponentActivity() {
         if (!inPipMode) immersive()
     }
 
+    private fun watchKey(): String =
+        (pageUrl.ifBlank { url }).hashCode().toString()
+
+    private fun saveWatchPosition() {
+        try {
+            val pos = exoPlayer?.currentPosition ?: positionMs
+            val dur = exoPlayer?.duration ?: durationMs
+            val prefs = PrefsStore.prefs(this)
+            if (pos > 30_000L && (dur <= 0L || pos < dur - 60_000L)) {
+                prefs.edit()
+                    .putLong("watch_pos_" + watchKey(), pos)
+                    .putString("watch_title_" + watchKey(), videoTitle)
+                    .putString("watch_page_" + watchKey(), pageUrl)
+                    .putLong("watch_at_" + watchKey(), System.currentTimeMillis())
+                    .apply()
+            } else if (dur > 0L && pos >= dur - 60_000L) {
+                prefs.edit().remove("watch_pos_" + watchKey()).apply()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onPause() {
+        saveWatchPosition()
         super.onPause()
         val pip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode
         if (!pip) {
