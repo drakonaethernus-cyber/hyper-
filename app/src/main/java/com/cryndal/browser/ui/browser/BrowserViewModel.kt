@@ -1264,6 +1264,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 injectPlayer(view)
                 injectDark(view)
                 injectTranslate(view)
+                if (!tab.isIncognito) maybePreloadNext(view, u)
                 if (prefs.getBoolean("js", true)) {
                 }
             }
@@ -1792,6 +1793,131 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tname = Langs.nameForApp(tl)
         val cfg = "window.__bbTrCfg={tl:${JSONObject.quote(tl)},auto:$auto,name:${JSONObject.quote(tname)}};"
         view.evaluateJavascript(cfg + js + if (forceRun) ";window.__bbTranslateNow&&window.__bbTranslateNow();" else ";window.__bbTrBoot&&window.__bbTrBoot();", null)
+    }
+
+
+    // Pré-carregamento local da próxima página: sem servidor intermediário.
+    // Acha link evidente de próxima página/episódio/capítulo, busca o HTML
+    // e as primeiras imagens com limite de quantidade e tamanho, aquecendo
+    // conexão e cache de miniaturas. Não é prerender: não promete instantâneo.
+    private var preloadJob: Job? = null
+    private var preloadForUrl: String = ""
+
+    private fun maybePreloadNext(view: WebView, pageUrl: String) {
+        val mode = prefs.getString("preload_mode", "wifi") ?: "wifi"
+        if (mode == "off" || !isRealPage(pageUrl)) return
+        if (mode == "wifi") {
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as? android.net.ConnectivityManager ?: return
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return
+            if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return
+        }
+        if (preloadForUrl == pageUrl && preloadJob?.isActive == true) return
+        preloadForUrl = pageUrl
+        val js = """(function(){
+          var sel='link[rel~="next"][href],a[rel~="next"][href]';
+          var el=document.querySelector(sel);
+          if(el&&el.href)return el.href;
+          var words=['próximo','proximo','seguinte','next','next episode','next chapter','próximo episódio','proximo episodio','próximo capítulo','proximo capitulo','›','»','→'];
+          var as=document.querySelectorAll('a[href]');
+          for(var i=0;i<as.length;i++){
+            var t=(as[i].textContent||'').replace(/\s+/g,' ').trim().toLowerCase();
+            var al=(as[i].getAttribute('aria-label')||'').toLowerCase();
+            for(var j=0;j<words.length;j++){
+              if(t===words[j]||al.indexOf(words[j])>=0)return as[i].href;
+            }
+          }
+          return '';
+        })();"""
+        view.evaluateJavascript(js) { raw ->
+            val next = try {
+                org.json.JSONTokener(raw ?: "\"\"").nextValue() as? String ?: ""
+            } catch (_: Exception) { "" }
+            if (next.isBlank() || next == pageUrl) return@evaluateJavascript
+            val lower = next.lowercase()
+            val banned = listOf(
+                "login", "signin", "sign-in", "checkout", "pagamento", "payment",
+                "download", ".mp4", ".mkv", ".zip", ".apk", ".pdf"
+            )
+            if (banned.any { lower.contains(it) }) return@evaluateJavascript
+            val pageHost = try { Uri.parse(pageUrl).host.orEmpty() } catch (_: Exception) { "" }
+            val nextHost = try { Uri.parse(next).host.orEmpty() } catch (_: Exception) { "" }
+            if (nextHost.isBlank() || AdBlock.isBlocked(nextHost)) return@evaluateJavascript
+            if (pageHost.isNotBlank() && nextHost != pageHost &&
+                !nextHost.endsWith(".$pageHost") && !pageHost.endsWith(".$nextHost")
+            ) return@evaluateJavascript
+            val ua = try { view.settings.userAgentString.orEmpty() } catch (_: Exception) { "" }
+            preloadJob?.cancel()
+            preloadJob = viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    delay(2500)
+                    if (!isActive) return@launch
+                    val html = fetchTextCapped(next, pageUrl, ua, 1_500_000) ?: return@launch
+                    val imgs = Regex(
+                        """<img[^>]+(?:src|data-src|data-lazy-src)\s*=\s*["']([^"']+)["']""",
+                        RegexOption.IGNORE_CASE
+                    ).findAll(html).map { it.groupValues[1] }
+                        .map { resolveUrl(next, it) }
+                        .filter { it.startsWith("http") }
+                        .distinct()
+                        .take(12)
+                        .toList()
+                    var budget = 8_000_000L
+                    for (chunk in imgs.chunked(3)) {
+                        if (!isActive || budget <= 0) break
+                        val jobs = chunk.map { img ->
+                            launch {
+                                val host = try { Uri.parse(img).host } catch (_: Exception) { null }
+                                if (AdBlock.isBlocked(host)) return@launch
+                                val bmp = loadMediaBitmap(img, next, ua, maxDim = 900)
+                                if (bmp != null) MediaThumbCache.cache.put(img, bmp)
+                            }
+                        }
+                        jobs.forEach { it.join() }
+                        budget -= 2_000_000L
+                    }
+                } catch (_: CancellationException) {
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun resolveUrl(base: String, ref: String): String = try {
+        URL(URL(base), ref).toString()
+    } catch (_: Exception) {
+        ref
+    }
+
+    private fun fetchTextCapped(url: String, referer: String, ua: String, cap: Int): String? {
+        var cn: HttpURLConnection? = null
+        return try {
+            cn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 15000
+                if (ua.isNotBlank()) setRequestProperty("User-Agent", ua)
+                if (referer.isNotBlank()) setRequestProperty("Referer", referer)
+                val cookie = try {
+                    android.webkit.CookieManager.getInstance().getCookie(url)
+                } catch (_: Exception) { null }
+                if (!cookie.isNullOrEmpty()) setRequestProperty("Cookie", cookie)
+            }
+            if (cn.responseCode !in 200..299) return null
+            val buf = ByteArray(cap)
+            var total = 0
+            cn.inputStream.use { input ->
+                while (total < cap) {
+                    val n = input.read(buf, total, cap - total)
+                    if (n < 0) break
+                    total += n
+                }
+            }
+            String(buf, 0, total, Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        } finally {
+            cn?.disconnect()
+        }
     }
 
     fun revertTranslation() {

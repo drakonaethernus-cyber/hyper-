@@ -230,7 +230,7 @@ private fun SheetAction(label: String, onClick: () -> Unit) {
 
 private enum class MediaPickerSection { VIDEO, PHOTO, AUDIO, FILE }
 
-private object MediaThumbCache {
+internal object MediaThumbCache {
     val cache = LruCache<String, Bitmap>(28)
     val previewCache = LruCache<String, Bitmap>(6)
     // Comic pages are full-size images; loading a whole grid at once
@@ -1055,7 +1055,7 @@ private fun MediaPhotoPage(
 // hotlink/anti-bot protection bind their clearance cookie to the session
 // agent, so a generic agent gets refused while the page and the download
 // (which already used the session agent) work. Cookies stay on device.
-private fun loadMediaBitmap(
+internal fun loadMediaBitmap(
     url: String,
     referer: String,
     userAgent: String,

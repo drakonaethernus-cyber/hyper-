@@ -207,6 +207,8 @@ fun SettingsScreen(
     var showZoomDialog by remember { mutableStateOf(false) }
     var showLangDialog by remember { mutableStateOf(false) }
     var showTransLangDialog by remember { mutableStateOf(false) }
+    var showPreloadDialog by remember { mutableStateOf(false) }
+    var preloadMode by remember { mutableStateOf(prefs.getString("preload_mode", "wifi") ?: "wifi") }
     var showDlMgrDialog by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
     var showStartupDialog by remember { mutableStateOf(false) }
@@ -539,6 +541,19 @@ fun SettingsScreen(
                             tag = "settings_translate_lang_row",
                             trailingChevron = true,
                             onClick = { showTransLangDialog = true }
+                        )
+                        SectionDivider()
+                        SettingsRow(
+                            iconRes = R.drawable.ic_tab,
+                            title = "Pré-carregar próxima página",
+                            subtitle = when (preloadMode) {
+                                "off" -> "Desligado"
+                                "always" -> "Sempre"
+                                else -> "Somente Wi-Fi"
+                            },
+                            tag = "settings_preload_row",
+                            trailingChevron = true,
+                            onClick = { showPreloadDialog = true }
                         )
                         SectionDivider()
                         SettingsRow(
@@ -1270,6 +1285,43 @@ fun SettingsScreen(
                 onSettingsChanged()
             },
             onDismiss = { showDlMgrDialog = false }
+        )
+    }
+
+    if (showPreloadDialog) {
+        AlertDialog(
+            onDismissRequest = { showPreloadDialog = false },
+            title = { Text("Pré-carregar próxima página") },
+            text = {
+                Column {
+                    listOf(
+                        "off" to "Desligado",
+                        "wifi" to "Somente Wi-Fi",
+                        "always" to "Sempre"
+                    ).forEach { (mode, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    preloadMode = mode
+                                    prefs.edit().putString("preload_mode", mode).apply()
+                                    showPreloadDialog = false
+                                    onSettingsChanged()
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label)
+                            if (preloadMode == mode) Text("✓", color = cs.primary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPreloadDialog = false }) { Text(Lang.t("বন্ধ")) }
+            }
         )
     }
 
