@@ -43,7 +43,11 @@ object VideoHunter {
         val u = url?.substringBefore('#')?.trim().orEmpty()
         if (!u.startsWith("http://") && !u.startsWith("https://")) return null
         if (isRejected(u)) {
-            noteLayer(pageUrl, "recusado ${source}: segmento/anúncio/legenda")
+            // Diagnóstico com host+extensão: mostra o que foi recusado
+            // sem vazar a URL inteira com token.
+            val host = u.substringAfter("://").substringBefore('/').take(40)
+            val ext = u.substringBefore('?').substringAfterLast('.', "").take(5)
+            noteLayer(pageUrl, "recusado $source: $host .$ext")
             return null
         }
         val kind = MediaFinder.classifyUrl(u) ?: return null
@@ -89,8 +93,12 @@ object VideoHunter {
         val low = url.lowercase(Locale.US)
         val path = low.substringBefore('?')
         if (Regex("\\.(ts|m4s|cmfv|cmfa|vtt|srt|ass|jpg|jpeg|png|webp|gif|js|css|json)$").containsMatchIn(path)) return true
-        if (Regex("(analytics|tracking|tracker|doubleclick|googlesyndication|adservice|/ads?/|advert|banner|popunder|vast|vpaid)").containsMatchIn(low)) return true
-        if (Regex("[/_-](preview|trailer|sample|teaser|thumb|poster)([/_.-]|$)").containsMatchIn(path)) return true
+        // Manifesto (.m3u8/.mpd) nunca é recusado por padrão de anúncio:
+        // servidor de episódio costuma hospedar em caminho com "ads" e
+        // recusar o manifesto mata a resolução inteira.
+        val manifest = path.endsWith(".m3u8") || path.endsWith(".mpd")
+        if (!manifest && Regex("(analytics|tracking|tracker|doubleclick|googlesyndication|adservice|/ads?/|advert|banner|popunder|vast|vpaid)").containsMatchIn(low)) return true
+        if (!manifest && Regex("[/_-](preview|trailer|sample|teaser|thumb|poster)([/_.-]|$)").containsMatchIn(path)) return true
         if (Regex("[/_-](audio|sound|subtitle|subtitles|caption|captions|legenda|legendas)([/_.-]|$)").containsMatchIn(path) &&
             !path.endsWith(".mp4")
         ) return true

@@ -5810,7 +5810,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 val startedAt = System.currentTimeMillis()
                 hidden.loadUrl(pageUrl)
-                val deadline = startedAt + 30_000L
+                var deadline = startedAt + 30_000L
                 var found: VideoHunter.Found? = null
                 while (System.currentTimeMillis() < deadline) {
                     delay(700L)
@@ -5833,6 +5833,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                                 VideoHunter.candidates(pageUrl, startedAt).isEmpty()
                             ) {
                                 VideoHunter.noteLayer(pageUrl, "lista -> episódio")
+                                deadline = System.currentTimeMillis() + 25_000L
                                 hidden.loadUrl(first.url)
                             }
                         }
@@ -5845,6 +5846,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     ) {
                         navigatedIframe = true
                         VideoHunter.noteLayer(pageUrl, "quadro do servidor -> player")
+                        deadline = System.currentTimeMillis() + 25_000L
                         hidden.loadUrl(iframeTarget)
                     }
                 }
