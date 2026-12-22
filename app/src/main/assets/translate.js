@@ -27,9 +27,11 @@
     return 'https://translate.googleapis.com/translate_a/single' +
            '?client=gtx&dt=t&sl=auto&tl=' + encodeURIComponent(TL) + '&q=';
   }
-  var MAX_CHARS = 1600;      // এক অনুরোধে এত অক্ষর
-  var WORKERS = 3;           // একসাথে কত অনুরোধ
-  var MAX_BATCHES = 400;
+  var MAX_CHARS = 1200;
+  var WORKERS = 2;
+  var MAX_BATCHES = 160;
+  var MAX_NODES_RUN = 900;
+  var gen = 0;
 
   var SKIP = {
     SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1, KBD: 1, SAMP: 1,
@@ -198,10 +200,19 @@
   }
 
   function collect(root, out) {
-    if (!root) return out;
+    if (!root || out.length >= MAX_NODES_RUN) return out;
+    if (root.nodeType === 3) {
+      if (!root.__bbSeen && !skipped(root) && usable(root)) {
+        root.__bbSeen = 1;
+        out.push(root);
+      }
+      return out;
+    }
     var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+    var scanned = 0;
     var n = walk.nextNode();
-    while (n) {
+    while (n && out.length < MAX_NODES_RUN && scanned < 12000) {
+      scanned += 1;
       if (!n.__bbSeen && !skipped(n) && usable(n)) {
         n.__bbSeen = 1;
         out.push(n);
@@ -209,6 +220,13 @@
       n = walk.nextNode();
     }
     return out;
+  }
+
+  function yieldPage() {
+    return new Promise(function (resolve) {
+      if (window.requestIdleCallback) requestIdleCallback(function () { resolve(); }, { timeout: 120 });
+      else setTimeout(resolve, 16);
+    });
   }
 
   function parse(body, lines) {
@@ -228,27 +246,52 @@
   // সাইটের CSP fetch আটকালে অ্যাপের ভেতরকার ব্রিজ দিয়ে আনা হয়
   var bridged = false;
 
+  var bridgeSeq = 0;
+  var bridgeWait = {};
+  window.__bbTrBridgeCb = function (id, body) {
+    var w = bridgeWait[id];
+    if (!w) return;
+    delete bridgeWait[id];
+    clearTimeout(w.timer);
+    if (body) w.resolve(body); else w.reject(new Error('bridge empty'));
+  };
+
   function viaBridge(url, lines) {
-    if (!(window.BBTranslate && window.BBTranslate.get)) throw new Error('no bridge');
-    var body = window.BBTranslate.get(url);
-    if (!body) throw new Error('bridge empty');
-    return parse(body, lines);
+    if (!(window.BBTranslate && window.BBTranslate.getAsync)) {
+      return Promise.reject(new Error('no bridge'));
+    }
+    var id = ++bridgeSeq;
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        delete bridgeWait[id];
+        reject(new Error('bridge timeout'));
+      }, 16000);
+      bridgeWait[id] = {
+        timer: timer,
+        resolve: function (body) {
+          try { resolve(parse(body, lines)); } catch (e) { reject(e); }
+        },
+        reject: reject
+      };
+      try { window.BBTranslate.getAsync(url, id); }
+      catch (e) { delete bridgeWait[id]; clearTimeout(timer); reject(e); }
+    });
   }
 
   function translate(text) {
     var url = apiUrl() + encodeURIComponent(text);
     var lines = text.split('\n').length;
-    if (bridged) {
-      try { return Promise.resolve(viaBridge(url, lines)); }
-      catch (e) { return Promise.reject(e); }
-    }
-    return fetch(url, { credentials: 'omit' })
+    if (bridged) return viaBridge(url, lines);
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var kill = ctrl ? setTimeout(function () { ctrl.abort(); }, 10000) : null;
+    return fetch(url, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) {
         if (!r.ok) throw new Error('http ' + r.status);
         return r.text();
       })
-      .then(function (body) { return parse(body, lines); })
+      .then(function (body) { if (kill) clearTimeout(kill); return parse(body, lines); })
       .catch(function (e) {
+        if (kill) clearTimeout(kill);
         lastError = String(e && e.message || e || '');
         bridged = true;
         return viaBridge(url, lines);
@@ -274,15 +317,13 @@
   }
 
   function progress() {
-    if (!totalBatches) return;
-    var p = Math.round(doneBatches * 100 / totalBatches);
-    if (p === shownPercent) return;
-    shownPercent = p;
-    showPill('Traduzindo para ' + TNAME + '… ' + p + '%');
+    // Sem porcentagem presa na tela: o indicador aparece breve no início
+    // e na conclusão, o trabalho segue em segundo plano.
   }
 
-  function applyBatch(b) {
+  function applyBatch(b, myGen) {
     return translate(b.text).then(function (res) {
+      if (myGen !== gen) return;
       var parts = res.split('\n');
       if (parts.length !== b.nodes.length) { failed += 1; return; }
       for (var i = 0; i < b.nodes.length; i++) {
@@ -302,11 +343,18 @@
     }).then(function () {
       doneBatches += 1;
       progress();
+      return yieldPage();
     });
   }
 
   function run(root) {
-    var nodes = collect(root || document.body, []);
+    var myGen = gen;
+    var nodes = [];
+    if (root && root.length !== undefined && root.nodeType === undefined) {
+      for (var r = 0; r < root.length && nodes.length < MAX_NODES_RUN; r++) collect(root[r], nodes);
+    } else {
+      collect(root || document.body, nodes);
+    }
     var left = MAX_BATCHES - seen;
     if (left <= 0) return Promise.resolve(false);
     var list = batches(nodes).slice(0, left);
@@ -316,9 +364,9 @@
 
     var idx = 0;
     function worker() {
-      if (stopped || idx >= list.length) return Promise.resolve();
+      if (stopped || myGen !== gen || idx >= list.length) return Promise.resolve();
       var b = list[idx++];
-      return applyBatch(b).then(worker);
+      return applyBatch(b, myGen).then(worker);
     }
     var all = [];
     for (var w = 0; w < WORKERS; w++) all.push(worker());
@@ -335,7 +383,8 @@
     translated = false;
     stopped = false;
     shownPercent = -1;
-    showPill('Traduzindo para ' + TNAME + '… 0%');
+    showPill('Traduzindo para ' + TNAME + '…');
+    pillTimer = setTimeout(function () { hidePill(0); }, 1400);
     run(document.body).then(function (ran) {
       if (!ran && done === 0) {
         translating = false;
@@ -347,7 +396,7 @@
       translated = done > 0;
       if (translated) {
         showPill('✓ Traduzido para ' + TNAME, 'Original', untranslate, false);
-        pillTimer = setTimeout(function () { hidePill(0); }, 7000);
+        pillTimer = setTimeout(function () { hidePill(0); }, 2200);
         watchChanges();
       } else {
         showPill('Não foi possível traduzir. Verifique a conexão.', 'Tentar de novo', function () {
@@ -362,6 +411,7 @@
   }
 
   function untranslate() {
+    gen += 1;
     var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
     var n = walk.nextNode();
     while (n) {
@@ -385,15 +435,23 @@
   var watched = false;
 
   var autoWanted = false;
-  function schedule() {
-    if (timer || translating) return;
+  var pendingRoots = [];
+  function schedule(roots) {
     if (!translated && !autoWanted) return;
+    if (roots) {
+      for (var i = 0; i < roots.length && pendingRoots.length < 40; i++) pendingRoots.push(roots[i]);
+    }
+    if (timer) return;
     timer = setTimeout(function () {
       timer = null;
-      if (translating) return;
-      if (translated) run(document.body);
-      else if (autoWanted) translateAll();
-    }, 900);
+      if (translating) { schedule(); return; }
+      var rootsNow = pendingRoots;
+      pendingRoots = [];
+      if (translated) {
+        translating = true;
+        run(rootsNow.length ? rootsNow : document.body).then(function () { translating = false; });
+      } else if (autoWanted) translateAll();
+    }, 1500);
   }
 
   function watchChanges() {
@@ -401,12 +459,19 @@
     watched = true;
     try {
       new MutationObserver(function (records) {
+        var roots = [];
         for (var i = 0; i < records.length; i++) {
           var r = records[i];
-          if (r.target && r.target.getAttribute &&
-              r.target.getAttribute('data-bb-no')) continue;
-          if (r.addedNodes && r.addedNodes.length) { schedule(); return; }
+          var t = r.target;
+          if (t && t.closest && t.closest('[data-bb-no]')) continue;
+          if (!r.addedNodes) continue;
+          for (var j = 0; j < r.addedNodes.length; j++) {
+            var a = r.addedNodes[j];
+            if (a.nodeType === 1 && a.getAttribute && a.getAttribute('data-bb-no')) continue;
+            if (a.nodeType === 1 || a.nodeType === 3) roots.push(a);
+          }
         }
+        if (roots.length) schedule(roots);
       }).observe(document.body, { childList: true, subtree: true });
     } catch (e) { }
   }
@@ -431,6 +496,8 @@
     var href = String(location.href || '');
     if (window.__bbBooted && bootUrl === href) return;
     if (bootUrl && bootUrl !== href) {
+      gen += 1;
+      pendingRoots = [];
       translated = false; translating = false; stopped = false; autoWanted = false;
       seen = 0; done = 0; failed = 0; totalBatches = 0; doneBatches = 0;
     }

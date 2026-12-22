@@ -896,7 +896,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             applyWebSettings(this, h.url)
-            addJavascriptInterface(TranslateBridge(), "BBTranslate")
+            addJavascriptInterface(TranslateBridge(this), "BBTranslate")
             addJavascriptInterface(HomeBridge(this), "BBHome")
             addJavascriptInterface(PlayerBridge(this), "BBPlayer")
             addJavascriptInterface(AdMarkBridge(this), "BBAdMark")
@@ -6638,25 +6638,38 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private class TranslateBridge {
+    private inner class TranslateBridge(private val view: WebView) {
+        // Assíncrono de propósito: a chamada síncrona antiga segurava a thread
+        // principal da página durante toda a requisição HTTP, congelando a
+        // rolagem a cada lote quando o fetch da página era bloqueado.
         @JavascriptInterface
-        fun get(url: String?): String {
-            if (url == null || !url.startsWith("https://translate.googleapis.com/")) return ""
-            var cn: HttpURLConnection? = null
-            return try {
-                cn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 12000
-                    setRequestProperty(
-                        "User-Agent",
-                        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+        fun getAsync(url: String?, id: Int) {
+            viewModelScope.launch(Dispatchers.IO) {
+                var body = ""
+                if (url != null && url.startsWith("https://translate.googleapis.com/")) {
+                    var cn: HttpURLConnection? = null
+                    body = try {
+                        cn = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 12000
+                            setRequestProperty(
+                                "User-Agent",
+                                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+                            )
+                        }
+                        if (cn.responseCode != 200) "" else cn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    } catch (_: Exception) {
+                        ""
+                    } finally {
+                        cn?.disconnect()
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    view.evaluateJavascript(
+                        "window.__bbTrBridgeCb&&window.__bbTrBridgeCb($id,${JSONObject.quote(body)});",
+                        null
                     )
                 }
-                if (cn.responseCode != 200) "" else cn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            } catch (_: Exception) {
-                ""
-            } finally {
-                cn?.disconnect()
             }
         }
     }
