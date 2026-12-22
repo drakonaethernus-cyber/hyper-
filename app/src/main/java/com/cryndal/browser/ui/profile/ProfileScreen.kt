@@ -305,99 +305,21 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { try { context.startActivity(Intent("android.settings.BACKUP_AND_RESET_SETTINGS")) } catch (_: Exception) { Toast.makeText(context, "Abra Configurações, Google, Backup no celular", Toast.LENGTH_LONG).show() } }
+                                .clickable {
+                                    val stored = prefs.getString("auto_backup_pass", "").orEmpty()
+                                    if (stored.length >= 6) {
+                                        pendingSavePass = stored
+                                        pendingSaveOptions = BackupOptions()
+                                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
+                                            .format(java.util.Date())
+                                        createBackupLauncher.launch("hyper-backup-$stamp.backup")
+                                    } else {
+                                        autoPassInput = ""
+                                        showAutoPassDialog = true
+                                    }
+                                }
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
-                                .testTag("profile_sync_drive_item"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_backup),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Sincronização com Google Drive",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Histórico, favoritos e configurações automáticos pela conta Google do celular",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 70.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { prefs.edit().putString("profile.name", name.trim()).remove("profile_name").apply(); backupOptions = BackupOptions(); backupPass = ""; showCreateBackupDialog = true }
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                .testTag("profile_backup_offline_item"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_download),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Backup offline",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Arquivo criptografado salvo neste aparelho, sem internet",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 70.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { prefs.edit().putString("profile.name", name.trim()).remove("profile_name").apply(); backupOptions = BackupOptions(); backupPass = ""; showCreateBackupDialog = true }
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                .testTag("profile_backup_drive_item"),
+                                .testTag("profile_backup_now_item"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -417,12 +339,12 @@ fun ProfileScreen(
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Backup com Drive",
+                                    text = "Fazer backup agora",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Arquivo criptografado com senhas; escolha o Google Drive ao salvar",
+                                    text = "Completo: senhas, logins, histórico e favoritos · escolha onde salvar",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -609,10 +531,10 @@ fun ProfileScreen(
     if (showAutoPassDialog) {
         AlertDialog(
             onDismissRequest = { showAutoPassDialog = false },
-            title = { Text("Senha do backup automático") },
+            title = { Text("Senha do backup") },
             text = {
                 Column {
-                    Text("Crie uma senha (mínimo 6 caracteres). Ela protege o arquivo automático e é a mesma usada para restaurar.")
+                    Text("Crie uma senha (mínimo 6 caracteres) uma única vez. Ela protege o arquivo que guarda suas senhas e é usada para restaurar. Guarde bem: sem ela não dá para recuperar.")
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = autoPassInput,
@@ -635,28 +557,10 @@ fun ProfileScreen(
                         showAutoPassDialog = false
                         Toast.makeText(context, "Backup automático semanal ligado", Toast.LENGTH_SHORT).show()
                     }
-                ) { Text("Ligar semanal") }
+                ) { Text("Salvar senha") }
             },
             dismissButton = {
                 TextButton(onClick = { showAutoPassDialog = false }) { Text("Cancelar") }
-            }
-        )
-    }
-
-    if (showCreateBackupDialog) {
-        BackupCreateDialog(
-            options = backupOptions,
-            onOptionsChange = { backupOptions = it },
-            passphrase = backupPass,
-            onPassphraseChange = { backupPass = it },
-            onDismiss = { showCreateBackupDialog = false },
-            onConfirm = {
-                pendingSavePass = backupPass
-                pendingSaveOptions = backupOptions
-                showCreateBackupDialog = false
-                onPrepareBackup()
-                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                createBackupLauncher.launch("hyper-backup-$stamp.cryndal")
             }
         )
     }
