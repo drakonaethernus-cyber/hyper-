@@ -1748,17 +1748,24 @@ fun DownloadConfirmDialog(
         title = { Text("Baixar arquivo?") },
         text = {
             Column {
-                Text(data.fileName, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text("Origem: $origin", style = MaterialTheme.typography.bodySmall)
-                if (data.length > 0) {
-                    Text(
-                        "Tamanho: " + com.cryndal.browser.media.Downloader.sizeText(data.length),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Pasta de destino", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    data.fileName,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (data.length > 0) {
+                        "$origin • " + com.cryndal.browser.media.Downloader.sizeText(data.length)
+                    } else {
+                        origin
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Pasta de destino", style = MaterialTheme.typography.labelMedium)
                 if (favorites.isNotEmpty()) {
                     favorites.forEach { favorite ->
                         Row(
@@ -1767,37 +1774,43 @@ fun DownloadConfirmDialog(
                                 .clickable {
                                     folder = DownloadFolder.rememberValue(context, favorite.folder)
                                 }
-                                .padding(vertical = 8.dp),
+                                .height(38.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
                                 selected = folder == favorite.folder,
                                 onClick = {
                                     folder = DownloadFolder.rememberValue(context, favorite.folder)
-                                }
+                                },
+                                modifier = Modifier.size(36.dp)
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Text(favorite.label)
+                            Spacer(Modifier.width(2.dp))
+                            Text(
+                                favorite.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1
+                            )
                         }
                     }
                 } else {
                     Text(
                         "Nenhuma pasta escolhida",
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        modifier = Modifier.padding(vertical = 6.dp)
                     )
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { folderPicker.launch(null) }
-                        .padding(vertical = 10.dp),
+                        .height(40.dp)
+                        .clickable { folderPicker.launch(null) },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         "Escolher pasta…",
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
