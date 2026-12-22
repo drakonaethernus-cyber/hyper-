@@ -1540,6 +1540,7 @@ fun DownloadConfirmDialog(
     )
 }
 
+@Composable
 fun DownloadManagerPickerDialog(
     data: DownloadPickerData,
     onChoose: (pkg: String?) -> Unit,
