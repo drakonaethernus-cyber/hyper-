@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
+import android.provider.DocumentsContract
 import android.os.Looper
 import android.webkit.CookieManager
 import android.widget.Toast
@@ -208,6 +209,9 @@ object Downloader {
     ): Uri? {
         val safeMime = if (mime.isNullOrEmpty()) "application/octet-stream" else mime
         val expected = src.length()
+        if (DownloadFolder.isTree(folder)) {
+            return publishToTree(context, src, name, safeMime, folder, expected)
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             val collection = when {
                 folder.startsWith("Pictures") -> Uri.parse("content://media/external/images/media")
@@ -295,6 +299,78 @@ object Downloader {
         return Uri.fromFile(candidate)
     }
 
+    private fun publishToTree(
+        context: Context,
+        src: File,
+        name: String,
+        mime: String,
+        folder: String,
+        expected: Long
+    ): Uri? {
+        val treeUri = DownloadFolder.decode(folder) ?: return null
+        return try {
+            val resolver = context.contentResolver
+            val parentUri = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri,
+                DocumentsContract.getTreeDocumentId(treeUri)
+            )
+            val existing = HashSet<String>()
+            try {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    treeUri,
+                    DocumentsContract.getTreeDocumentId(treeUri)
+                )
+                resolver.query(
+                    childrenUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.let { existing.add(it) }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+            var finalName = name
+            var n = 1
+            while (finalName in existing) finalName = numbered(name, n++)
+            val docUri = DocumentsContract.createDocument(resolver, parentUri, mime, finalName)
+                ?: return null
+            var copied = 0L
+            try {
+                val out = resolver.openOutputStream(docUri, "w") ?: run {
+                    try { DocumentsContract.deleteDocument(resolver, docUri) } catch (_: Throwable) {}
+                    return null
+                }
+                FileInputStream(src).use { input ->
+                    out.use { o ->
+                        val buf = ByteArray(65536)
+                        var read: Int
+                        while (input.read(buf).also { read = it } > 0) {
+                            o.write(buf, 0, read)
+                            copied += read
+                        }
+                        o.flush()
+                    }
+                }
+            } catch (e: Throwable) {
+                CrashLog.record(context, "download-pasta-escrever", e)
+                try { DocumentsContract.deleteDocument(resolver, docUri) } catch (_: Throwable) {}
+                return null
+            }
+            if (copied != expected) {
+                try { DocumentsContract.deleteDocument(resolver, docUri) } catch (_: Throwable) {}
+                return null
+            }
+            docUri
+        } catch (e: Throwable) {
+            CrashLog.record(context, "download-pasta-publicar", e)
+            null
+        }
+    }
+
     private fun uniqueDisplayName(context: Context, collection: Uri, folder: String, name: String): String {
         fun exists(candidate: String): Boolean {
             return try {
@@ -355,7 +431,10 @@ object Downloader {
                     ?: fileName("download", null, parsedMime)
                 val temp = File(appCtx.cacheDir, "dl_blob_${System.currentTimeMillis()}.tmp")
                 FileOutputStream(temp).use { it.write(bytes) }
-                val uri = publishFile(appCtx, temp, name, parsedMime)
+                val folder = PrefsStore.prefs(appCtx)
+                    .getString("download_folder", Environment.DIRECTORY_DOWNLOADS)
+                    ?: Environment.DIRECTORY_DOWNLOADS
+                val uri = publishFile(appCtx, temp, name, parsedMime, folder)
                 temp.delete()
                 if (uri == null) {
                     toast(appCtx, "Não foi possível salvar o arquivo baixado.")

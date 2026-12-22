@@ -119,6 +119,7 @@ import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.Langs
 import com.cryndal.browser.core.PrefsStore
 import com.cryndal.browser.core.QrHelper
+import com.cryndal.browser.media.DownloadFolder
 import com.cryndal.browser.media.MediaCandidate
 import com.cryndal.browser.media.MediaFinder
 import com.cryndal.browser.media.Updater
@@ -1491,7 +1492,21 @@ fun DownloadConfirmDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var folder by remember(data) { mutableStateOf(data.folder) }
+    var chosenLabel by remember(data) {
+        mutableStateOf(
+            if (DownloadFolder.isTree(data.folder)) DownloadFolder.label(context, data.folder) else null
+        )
+    }
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            folder = DownloadFolder.remember(context, uri)
+            chosenLabel = DownloadFolder.label(context, folder)
+        }
+    }
     val origin = remember(data.url) {
         try { android.net.Uri.parse(data.url).host ?: data.url } catch (_: Exception) { data.url }
     }
@@ -1511,12 +1526,16 @@ fun DownloadConfirmDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("Pasta de destino", style = MaterialTheme.typography.labelLarge)
-                listOf(
-                    "Download" to "Downloads",
-                    "Download/Hyper" to "Downloads/Hyper",
-                    "Pictures/Hyper" to "Imagens/Hyper",
-                    "Movies/Hyper" to "Vídeos/Hyper"
-                ).forEach { (value, label) ->
+                val options = buildList {
+                    add("Download" to "Downloads")
+                    add("Download/Hyper" to "Downloads/Hyper")
+                    add("Pictures/Hyper" to "Imagens/Hyper")
+                    add("Movies/Hyper" to "Vídeos/Hyper")
+                    if (DownloadFolder.isTree(folder)) {
+                        add(folder to (chosenLabel ?: "Pasta escolhida"))
+                    }
+                }
+                options.forEach { (value, label) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1528,6 +1547,19 @@ fun DownloadConfirmDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(label)
                     }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { folderPicker.launch(null) }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Escolher pasta…",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         },

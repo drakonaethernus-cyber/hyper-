@@ -104,6 +104,7 @@ import com.cryndal.browser.core.Trace
 import com.cryndal.browser.core.WebEngine
 import com.cryndal.browser.extensions.ExtensionsEngine
 import com.cryndal.browser.media.DownloadApps
+import com.cryndal.browser.media.DownloadFolder
 import com.cryndal.browser.media.Downloader
 import com.cryndal.browser.media.Updater
 import com.cryndal.browser.security.Backup
@@ -157,6 +158,15 @@ fun SettingsScreen(
     var confirmDownload by remember { mutableStateOf(prefs.getBoolean("confirm_download", true)) }
     var downloadFolder by remember { mutableStateOf(prefs.getString("download_folder", "Download") ?: "Download") }
     var showDownloadFolderDialog by remember { mutableStateOf(false) }
+    val downloadFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            downloadFolder = DownloadFolder.remember(context, uri)
+            showDownloadFolderDialog = false
+            onSettingsChanged()
+        }
+    }
     var savePasswords by remember { mutableStateOf(prefs.getBoolean("savecreds", true)) }
     var jsEnabled by remember { mutableStateOf(prefs.getBoolean("js", true)) }
     var adBlock by remember { mutableStateOf(prefs.getBoolean("adblock", true)) }
@@ -483,12 +493,7 @@ fun SettingsScreen(
                         SettingsRow(
                             iconRes = R.drawable.ic_download,
                             title = "Pasta padrão de downloads",
-                            subtitle = when (downloadFolder) {
-                                "Download/Hyper" -> "Downloads/Hyper"
-                                "Pictures/Hyper" -> "Imagens/Hyper"
-                                "Movies/Hyper" -> "Vídeos/Hyper"
-                                else -> "Downloads"
-                            },
+                            subtitle = DownloadFolder.label(context, downloadFolder),
                             tag = "settings_download_folder_row",
                             trailingChevron = true,
                             onClick = { showDownloadFolderDialog = true }
@@ -1339,12 +1344,15 @@ fun SettingsScreen(
             title = { Text("Pasta padrão de downloads") },
             text = {
                 Column {
-                    listOf(
-                        "Download" to "Downloads",
-                        "Download/Hyper" to "Downloads/Hyper",
-                        "Pictures/Hyper" to "Imagens/Hyper",
-                        "Movies/Hyper" to "Vídeos/Hyper"
-                    ).forEach { (value, label) ->
+                    buildList {
+                        add("Download" to "Downloads")
+                        add("Download/Hyper" to "Downloads/Hyper")
+                        add("Pictures/Hyper" to "Imagens/Hyper")
+                        add("Movies/Hyper" to "Vídeos/Hyper")
+                        if (DownloadFolder.isTree(downloadFolder)) {
+                            add(downloadFolder to DownloadFolder.label(context, downloadFolder))
+                        }
+                    }.forEach { (value, label) ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1362,6 +1370,19 @@ fun SettingsScreen(
                             Text(label)
                             if (downloadFolder == value) Text("✓", color = cs.primary)
                         }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { downloadFolderPicker.launch(null) }
+                            .padding(vertical = 12.dp, horizontal = 8.dp)
+                    ) {
+                        Text(
+                            "Escolher pasta…",
+                            color = cs.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             },
