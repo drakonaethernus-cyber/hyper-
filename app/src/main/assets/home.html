@@ -90,7 +90,11 @@
   }
   .tile:active{transform:scale(.96)}
   .tile .ico{font-size:21px;line-height:1;height:26px;display:flex;align-items:center}
-  .tile .fav{width:28px;height:28px;border-radius:8px;display:block;object-fit:contain}
+  .tile .fav{
+    width:44px;height:44px;border-radius:13px;display:block;object-fit:contain;
+    background:rgba(255,255,255,.06);padding:6px;box-sizing:border-box;
+    box-shadow:0 3px 10px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.07);
+  }
   .tile .nm{
     width:100%;min-height:26px;font-size:11px;font-weight:500;color:var(--text);
     text-align:center;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;
@@ -735,7 +739,7 @@
       var img = document.createElement("img");
       img.className = "fav";
       img.alt = "";
-      img.src = "https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(host);
+      img.src = "https://www.google.com/s2/favicons?sz=128&domain=" + encodeURIComponent(host);
       img.onerror = function () {
         var fb = document.createElement("span");
         fb.className = "ico";
