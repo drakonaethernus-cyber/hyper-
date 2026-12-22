@@ -312,7 +312,7 @@ fun MediaPickerSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
-                .align(Alignment.CenterHorizontally)
+                .align(Alignment.TopCenter)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
