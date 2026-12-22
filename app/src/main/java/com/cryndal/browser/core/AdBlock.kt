@@ -69,7 +69,8 @@ data class AdBlockStats(
     val subscriptions: List<FilterSubscription> = emptyList(),
     val allowlistedHosts: Set<String> = emptySet(),
     val redirectAllowlistedHosts: Set<String> = emptySet(),
-    val isUpdating: Boolean = false
+    val isUpdating: Boolean = false,
+    val blockedPopups: Int = 0
 )
 
 object AdBlock {
@@ -87,6 +88,10 @@ object AdBlock {
     private const val PREF_ALLOWLIST = "adblock_allowlist"
     private const val PREF_REDIRECT_ALLOWLIST = "adblock_redirect_allowlist"
     private const val PREF_MIGRATED_LEGACY = "adblock_legacy_migrated"
+    private const val PREF_BUILTIN_LISTS_V2 = "adblock_builtin_lists_v2"
+    private const val PREF_POPUP_ALLOW_SITES = "adblock_popup_allow_sites"
+    private const val PREF_POPUP_BLOCK_SITES = "adblock_popup_block_sites"
+    private const val PREF_BLOCKED_POPUPS = "adblock_blocked_popups_total"
 
     const val POPUP_BLOCK = "block"
     const val POPUP_ASK = "ask"
@@ -103,28 +108,28 @@ object AdBlock {
             name = "EasyList",
             url = "https://easylist.to/easylist/easylist.txt",
             isBuiltIn = true,
-            enabled = false
+            enabled = true
         ),
         FilterSubscription(
             id = "easyprivacy",
             name = "EasyPrivacy",
             url = "https://easylist.to/easylist/easyprivacy.txt",
             isBuiltIn = true,
-            enabled = false
+            enabled = true
         ),
         FilterSubscription(
             id = "peterlowe",
             name = "Peter Lowe's Ad & Tracking List",
             url = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext",
             isBuiltIn = true,
-            enabled = false
+            enabled = true
         ),
         FilterSubscription(
             id = "annoyances",
             name = "Fanboy's Annoyance & Popup List",
             url = "https://secure.fanboy.co.nz/fanboy-annoyance.txt",
             isBuiltIn = true,
-            enabled = false
+            enabled = true
         )
     )
 
@@ -252,6 +257,7 @@ object AdBlock {
         synchronized(compileLock) {
             if (loaded) return
             migrateLegacyAdRules(app)
+            migrateBuiltinListsV2(app)
             rebuildLocked(app)
             loaded = true
         }
@@ -505,6 +511,69 @@ object AdBlock {
         if (allowRedirects) set.add(h) else set.remove(h)
         writeHostSet(prefs, PREF_REDIRECT_ALLOWLIST, set)
         reload(context)
+    }
+
+    // ---- Popup site decisions & counter ----
+
+    fun isPopupAllowedForSite(host: String?): Boolean {
+        val h = cleanHost(host)
+        if (h.isEmpty()) return false
+        val prefs = appContext?.let { PrefsStore.prefs(it) } ?: return false
+        return matchesHostSet(h, readHostSet(prefs, PREF_POPUP_ALLOW_SITES))
+    }
+
+    fun isPopupBlockedForSite(host: String?): Boolean {
+        val h = cleanHost(host)
+        if (h.isEmpty()) return false
+        val prefs = appContext?.let { PrefsStore.prefs(it) } ?: return false
+        return matchesHostSet(h, readHostSet(prefs, PREF_POPUP_BLOCK_SITES))
+    }
+
+    fun setPopupDecisionForSite(context: Context, host: String, allow: Boolean) {
+        val h = cleanHost(host)
+        if (h.isEmpty()) return
+        val prefs = PrefsStore.prefs(context)
+        val allowSet = readHostSet(prefs, PREF_POPUP_ALLOW_SITES).toMutableSet()
+        val blockSet = readHostSet(prefs, PREF_POPUP_BLOCK_SITES).toMutableSet()
+        if (allow) { allowSet.add(h); blockSet.remove(h) } else { blockSet.add(h); allowSet.remove(h) }
+        writeHostSet(prefs, PREF_POPUP_ALLOW_SITES, allowSet)
+        writeHostSet(prefs, PREF_POPUP_BLOCK_SITES, blockSet)
+    }
+
+    fun blockedPopupsTotal(context: Context): Int =
+        PrefsStore.prefs(context).getInt(PREF_BLOCKED_POPUPS, 0)
+
+    fun noteBlockedPopup(context: Context): Int {
+        val prefs = PrefsStore.prefs(context)
+        val next = prefs.getInt(PREF_BLOCKED_POPUPS, 0) + 1
+        prefs.edit().putInt(PREF_BLOCKED_POPUPS, next).apply()
+        _stats.value = _stats.value.copy(blockedPopups = next)
+        return next
+    }
+
+    // First download of enabled lists must not wait for Wi-Fi: without the
+    // cached files the filter/cosmetic rules stay at zero.
+    suspend fun ensureEnabledListsDownloaded(context: Context) = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        if (!PrefsStore.prefs(app).getBoolean(PREF_MASTER, true)) return@withContext
+        val missing = loadSubscriptionsMeta(PrefsStore.prefs(app)).filter {
+            it.enabled && (!subscriptionFile(app, it.id).exists() || subscriptionFile(app, it.id).length() == 0L)
+        }
+        for (sub in missing) {
+            updateSubscription(app, sub.id)
+        }
+    }
+
+    private fun migrateBuiltinListsV2(context: Context) {
+        val prefs = PrefsStore.prefs(context)
+        if (prefs.getBoolean(PREF_BUILTIN_LISTS_V2, false)) return
+        // Built-in lists shipped disabled, leaving Filters/Cosmetic at zero.
+        // Enable them once; a later manual toggle is respected.
+        val updated = loadSubscriptionsMeta(prefs).map {
+            if (it.isBuiltIn) it.copy(enabled = true) else it
+        }
+        saveSubscriptionsMeta(prefs, updated)
+        prefs.edit().putBoolean(PREF_BUILTIN_LISTS_V2, true).apply()
     }
 
     // ---- My Filters Editor & Mark as Ad ----
@@ -937,7 +1006,8 @@ object AdBlock {
             myFilterRules = myFilterCount,
             subscriptions = subs,
             allowlistedHosts = allowlist,
-            redirectAllowlistedHosts = redirectAllowlist
+            redirectAllowlistedHosts = redirectAllowlist,
+            blockedPopups = prefs.getInt(PREF_BLOCKED_POPUPS, 0)
         )
     }
 

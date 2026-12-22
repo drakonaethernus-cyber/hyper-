@@ -604,6 +604,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch(Dispatchers.IO) {
             AdBlock.init(appCtx)
+            AdBlock.ensureEnabledListsDownloaded(appCtx)
             AdBlock.maybeAutoUpdateOnWifi(appCtx)
         }
 
@@ -1009,7 +1010,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         s.builtInZoomControls = true
         s.displayZoomControls = false
         s.setSupportMultipleWindows(true)
-        s.javaScriptCanOpenWindowsAutomatically = true
+        s.javaScriptCanOpenWindowsAutomatically =
+            !prefs.getBoolean("adblock", true) || AdBlock.popupPolicy(prefs) == AdBlock.POPUP_ALLOW
         s.mediaPlaybackRequiresUserGesture = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         s.textZoom = _textZoom.value
@@ -1052,10 +1054,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 u.startsWith("blob:") || u.startsWith("data:") || u == "about:blank"
             ) {
                 val isMain = request?.isForMainFrame == true
-                if (isMain && isRealPage(u) && isRealPage(tab.url) && !isHomeUrl(tab.url) && shouldBlockTapRedirect(tab, u, uri.host)) {
+                val hasGesture = request?.hasGesture() == true
+                if (isMain && isRealPage(u) && isRealPage(tab.url) && !isHomeUrl(tab.url) &&
+                    shouldBlockTapRedirect(tab, u, uri.host, hasGesture)
+                ) {
                     return true
                 }
                 return false
+            }
+            // External app / intent opened by a page: ad clicks must not
+            // throw the user into another app without the popup policy.
+            if (isRealPage(tab.url) && !isHomeUrl(tab.url) &&
+                shouldBlockExternalApp(tab, u, request?.hasGesture() == true)
+            ) {
+                return true
             }
             if (u.startsWith("intent://")) {
                 return handleIntentUrl(u)
@@ -1136,11 +1148,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val openerHolder = holders.firstOrNull { it.id == tab.openerTabId }
                 val fromHome = openerHolder != null && (isHomeUrl(openerHolder.url) || !isRealPage(openerHolder.url))
                 val approved = fromHome || (openerHolder?.lastApprovedRedirectDomain == targetDom && targetDom.isNotEmpty())
-                if (!approved && (popupDecision.blocked || AdBlock.popupPolicy(prefs) == AdBlock.POPUP_BLOCK)) {
-                    val reason = popupDecision.reason.ifBlank { "Popup blocked (no tap)" }
+                val policy = AdBlock.popupPolicy(prefs)
+                val openerHost = try { Uri.parse(openerHolder?.url.orEmpty()).host } catch (_: Exception) { null }
+                val crossDomain = targetDom.isNotEmpty() &&
+                    targetDom != AdBlock.registrableDomain(openerHost)
+                val legit = isLegitPopupTarget(openerHost, targetHost, u)
+                val siteDecisionAllow = AdBlock.isPopupAllowedForSite(openerHost)
+                val siteDecisionBlock = AdBlock.isPopupBlockedForSite(openerHost)
+                val gateBlocks = !approved && !legit && !siteDecisionAllow &&
+                    prefs.getBoolean("adblock", true) && policy != AdBlock.POPUP_ALLOW &&
+                    (popupDecision.blocked || siteDecisionBlock ||
+                        (crossDomain && (policy == AdBlock.POPUP_BLOCK || policy == AdBlock.POPUP_ASK)))
+                if (gateBlocks) {
+                    val needsDecision = policy == AdBlock.POPUP_ASK && !popupDecision.blocked && !siteDecisionBlock
+                    val reason = popupDecision.reason.ifBlank { "Popup blocked" }
                     val opener = tab.openerTabId
                     if (openerHolder != null) {
                         openerHolder.blockedPopups += 1
+                        AdBlock.noteBlockedPopup(appCtx)
                         recordNetworkLog(
                             openerHolder.id,
                             NetworkLogEntry(
@@ -1159,7 +1184,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     if (opener != null && holders.any { it.id == opener }) {
                         performSelectTab(opener)
                     }
-                    showBlockedNavBanner(u, targetHost.orEmpty(), reason, isPopup = true)
+                    showBlockedNavBanner(
+                        u, targetHost.orEmpty(), reason, isPopup = true,
+                        originHost = openerHost.orEmpty(), needsDecision = needsDecision
+                    )
                     return
                 }
             }
@@ -1193,6 +1221,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         override fun onPageCommitVisible(view: WebView?, url: String?) {
             super.onPageCommitVisible(view, url)
             if (view != null && url != null && !isHomeUrl(url)) {
+                tab.pageCommittedAtMs = System.currentTimeMillis()
                 injectCosmeticAndShield(view, url)
                 injectPlayer(view)
                 if (prefs.getBoolean("js", true)) {
@@ -1387,27 +1416,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val targetDom = AdBlock.registrableDomain(targetHost)
             val approved = targetDom.isNotEmpty() && tab.lastApprovedRedirectDomain == targetDom
 
-            if (!siteAllowed && !approved) {
-                if (!href.isNullOrEmpty()) {
-                    val decision = AdBlock.evaluateRequest(
-                        requestUrl = href,
-                        requestHost = targetHost,
-                        pageUrl = tab.url,
-                        isPopup = true
+            if (!siteAllowed && !approved && policy != AdBlock.POPUP_ALLOW) {
+                val verdict = popupGateVerdict(tab, href, pageHost)
+                if (verdict != PopupVerdict.ALLOW) {
+                    recordBlockedPopup(
+                        tab, href.orEmpty(), targetHost.orEmpty(),
+                        if (verdict == PopupVerdict.ASK) "Popup needs confirmation" else "Popup blocked",
+                        originHost = pageHost.orEmpty(),
+                        needsDecision = verdict == PopupVerdict.ASK && !href.isNullOrEmpty()
                     )
-                    if (decision.blocked) {
-                        recordBlockedPopup(tab, href, targetHost.orEmpty(), decision.reason)
-                        return false
-                    }
-                }
-                if (policy == AdBlock.POPUP_BLOCK && !isUserGesture) {
-                    val reason = "Popup blocked (no tap)"
-                    recordBlockedPopup(tab, href.orEmpty(), targetHost.orEmpty(), reason)
-                    return false
-                }
-                if (policy == AdBlock.POPUP_ASK && !isUserGesture) {
-                    val reason = "Popup needs confirmation"
-                    recordBlockedPopup(tab, href.orEmpty(), targetHost.orEmpty(), reason)
                     return false
                 }
             }
@@ -4630,7 +4647,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _toastEvents.tryEmit(Lang.t("বিজ্ঞাপন নিয়ম সেভ হয়েছে"))
     }
 
-    private fun shouldBlockTapRedirect(tab: TabHolder, url: String, targetHost: String?): Boolean {
+    private fun shouldBlockTapRedirect(tab: TabHolder, url: String, targetHost: String?, hasGesture: Boolean = true): Boolean {
         if (!prefs.getBoolean("adblock", true) || !AdBlock.isRedirectGuardEnabled(prefs)) return false
         if (isHomeUrl(tab.url) || !isRealPage(tab.url)) return false
         val pageHost = try { Uri.parse(tab.url).host } catch (_: Exception) { null }
@@ -4674,16 +4691,125 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         tab.lastRedirectHopAtMs = now
 
-        if (tab.redirectHopCount >= 3) {
+        if (tab.redirectHopCount >= 2) {
             tab.redirectHopCount = 0
             recordBlockedRedirect(tab, url, targetHost.orEmpty(), "Rapid redirect chain blocked")
+            return true
+        }
+        // Cross-domain jump right after the page appears, without a tap,
+        // is the classic delayed ad redirect. Login/payment/video exempt.
+        val sinceCommit = now - tab.pageCommittedAtMs
+        if (!hasGesture && tab.pageCommittedAtMs > 0L && sinceCommit in 0..1500L &&
+            !isLegitPopupTarget(pageHost, targetHost, url) &&
+            !AdBlock.isPopupAllowedForSite(pageHost)
+        ) {
+            recordBlockedRedirect(tab, url, targetHost.orEmpty(), "Redirect without tap blocked")
             return true
         }
         return false
     }
 
-    private fun recordBlockedPopup(tab: TabHolder, url: String, host: String, reason: String) {
+    private enum class PopupVerdict { ALLOW, BLOCK, ASK }
+
+    private fun isLegitPopupTarget(pageHost: String?, targetHost: String?, url: String?): Boolean {
+        val targetDom = AdBlock.registrableDomain(targetHost)
+        if (targetDom.isEmpty()) return false
+        if (targetDom == AdBlock.registrableDomain(pageHost)) return true
+        val host = AdBlock.cleanHost(targetHost)
+        val legitHosts = listOf(
+            "accounts.google.com", "login.microsoftonline.com", "appleid.apple.com",
+            "www.paypal.com", "paypal.com", "checkout.stripe.com", "js.stripe.com",
+            "www.mercadopago.com.br", "www.mercadolivre.com.br", "pagseguro.uol.com.br",
+            "secure.pagseguro.uol.com.br", "www.google.com", "www.youtube.com",
+            "youtube.com", "www.facebook.com", "facebook.com", "www.instagram.com"
+        )
+        if (legitHosts.any { host == it || host.endsWith(".$it") }) return true
+        val path = try { Uri.parse(url.orEmpty()).path.orEmpty().lowercase(Locale.US) } catch (_: Exception) { "" }
+        val legitPath = listOf(
+            "/login", "/signin", "/sign-in", "/oauth", "/auth", "/checkout",
+            "/payment", "/pay", "/captcha", "/verify", "/account"
+        )
+        return legitPath.any { path.contains(it) }
+    }
+
+    // One gate for window.open, target=_blank, forms and iframe popups.
+    // A tap alone does not approve a cross-domain popup: invisible
+    // overlays and delayed popunders also carry a user gesture.
+    private fun popupGateVerdict(tab: TabHolder, href: String?, pageHost: String?): PopupVerdict {
+        if (!prefs.getBoolean("adblock", true)) return PopupVerdict.ALLOW
+        val policy = AdBlock.popupPolicy(prefs)
+        if (policy == AdBlock.POPUP_ALLOW) return PopupVerdict.ALLOW
+        if (AdBlock.isSiteAllowlisted(pageHost)) return PopupVerdict.ALLOW
+        if (AdBlock.isPopupAllowedForSite(pageHost)) return PopupVerdict.ALLOW
+        if (AdBlock.isPopupBlockedForSite(pageHost)) return PopupVerdict.BLOCK
+        val target = href.orEmpty().trim()
+        if (target.isEmpty() || target == "about:blank") return PopupVerdict.BLOCK
+        if (!target.startsWith("http://") && !target.startsWith("https://")) {
+            return if (policy == AdBlock.POPUP_ASK) PopupVerdict.ASK else PopupVerdict.BLOCK
+        }
+        val targetHost = try { Uri.parse(target).host } catch (_: Exception) { null }
+        if (isLegitPopupTarget(pageHost, targetHost, target)) return PopupVerdict.ALLOW
+        val decision = AdBlock.evaluateRequest(
+            requestUrl = target,
+            requestHost = targetHost,
+            pageUrl = tab.url,
+            isPopup = true
+        )
+        if (decision.blocked) return PopupVerdict.BLOCK
+        val crossDomain = AdBlock.registrableDomain(targetHost) != AdBlock.registrableDomain(pageHost)
+        if (!crossDomain) return PopupVerdict.ALLOW
+        return if (policy == AdBlock.POPUP_ASK) PopupVerdict.ASK else PopupVerdict.BLOCK
+    }
+
+    private fun shouldBlockExternalApp(tab: TabHolder, url: String, hasGesture: Boolean): Boolean {
+        if (!prefs.getBoolean("adblock", true)) return false
+        val policy = AdBlock.popupPolicy(prefs)
+        if (policy == AdBlock.POPUP_ALLOW) return false
+        val pageHost = try { Uri.parse(tab.url).host } catch (_: Exception) { null }
+        if (AdBlock.isSiteAllowlisted(pageHost) || AdBlock.isPopupAllowedForSite(pageHost)) return false
+        val scheme = url.substringBefore(':').lowercase(Locale.US)
+        // Direct contact links tapped by the user stay working.
+        if (hasGesture && scheme in setOf("tel", "mailto", "sms", "smsto", "geo")) return false
+        val fallback = try {
+            Uri.parse(url).getQueryParameter("S.browser_fallback_url")
+        } catch (_: Exception) { null }
+        val targetHost = try {
+            Uri.parse(fallback ?: url).host
+        } catch (_: Exception) { null }
+        val knownAd = !fallback.isNullOrEmpty() && AdBlock.evaluateRequest(
+            requestUrl = fallback,
+            requestHost = targetHost,
+            pageUrl = tab.url,
+            isPopup = true
+        ).blocked
+        if (!hasGesture || knownAd || AdBlock.isPopupBlockedForSite(pageHost) ||
+            policy == AdBlock.POPUP_BLOCK
+        ) {
+            recordBlockedPopup(
+                tab, url, targetHost.orEmpty().ifBlank { scheme },
+                "External app blocked", originHost = pageHost.orEmpty(),
+                needsDecision = policy == AdBlock.POPUP_ASK && !knownAd
+            )
+            return true
+        }
+        recordBlockedPopup(
+            tab, url, targetHost.orEmpty().ifBlank { scheme },
+            "External app needs confirmation", originHost = pageHost.orEmpty(),
+            needsDecision = true
+        )
+        return true
+    }
+
+    private fun recordBlockedPopup(
+        tab: TabHolder,
+        url: String,
+        host: String,
+        reason: String,
+        originHost: String = "",
+        needsDecision: Boolean = false
+    ) {
         tab.blockedPopups += 1
+        AdBlock.noteBlockedPopup(appCtx)
         _sessionBlockedAds.update { it + 1 }
         recordNetworkLog(
             tab.id,
@@ -4700,8 +4826,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         )
         if (tab.id == _activeTabId.value) {
             schedulePublishTabs()
-            if (url.startsWith("http://") || url.startsWith("https://")) {
-                showBlockedNavBanner(url, host, reason, isPopup = true)
+            if (url.isNotBlank()) {
+                showBlockedNavBanner(url, host, reason, isPopup = true, originHost = originHost, needsDecision = needsDecision)
             }
         }
     }
@@ -4728,18 +4854,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun showBlockedNavBanner(url: String, host: String, reason: String, isPopup: Boolean) {
+    private fun showBlockedNavBanner(
+        url: String,
+        host: String,
+        reason: String,
+        isPopup: Boolean,
+        originHost: String = "",
+        needsDecision: Boolean = false
+    ) {
         blockedBannerJob?.cancel()
         _blockedNavBanner.value = BlockedNavBanner(
             url = url,
             host = host.ifBlank { prettyUrl(url) },
             reason = reason,
-            isPopup = isPopup
+            isPopup = isPopup,
+            originHost = originHost,
+            needsDecision = needsDecision
         )
         blockedBannerJob = viewModelScope.launch {
-            delay(6000L)
+            delay(if (needsDecision) 15000L else 6000L)
             _blockedNavBanner.value = null
         }
+    }
+
+    fun blockPopupForSite() {
+        val banner = _blockedNavBanner.value ?: return
+        if (banner.originHost.isNotBlank()) {
+            AdBlock.setPopupDecisionForSite(appCtx, banner.originHost, allow = false)
+        }
+        dismissBlockedNavBanner()
     }
 
     fun dismissBlockedNavBanner() {
@@ -4750,12 +4893,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun openBlockedNavAnyway() {
         val banner = _blockedNavBanner.value ?: return
         dismissBlockedNavBanner()
+        if (banner.originHost.isNotBlank()) {
+            AdBlock.setPopupDecisionForSite(appCtx, banner.originHost, allow = true)
+        }
         val dom = AdBlock.registrableDomain(banner.host)
         activeHolder()?.let { it.lastApprovedRedirectDomain = dom }
-        if (banner.isPopup) {
-            openTab(banner.url, activeHolder()?.isIncognito == true)
-        } else {
-            activeWebView()?.loadUrl(banner.url)
+        when {
+            banner.url.startsWith("intent://") -> handleIntentUrl(banner.url)
+            banner.url.startsWith("http://") || banner.url.startsWith("https://") -> {
+                if (banner.isPopup) {
+                    openTab(banner.url, activeHolder()?.isIncognito == true)
+                } else {
+                    activeWebView()?.loadUrl(banner.url)
+                }
+            }
+            else -> try {
+                val i = Intent(Intent.ACTION_VIEW, Uri.parse(banner.url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appCtx.startActivity(i)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -4830,7 +4988,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             viewModelScope.launch {
                 val u = url.orEmpty()
                 val host = try { if (u.isNotBlank()) Uri.parse(u).host.orEmpty() else "" } catch (_: Exception) { "" }
-                recordBlockedPopup(tab, u, host, reason.orEmpty().ifBlank { "Scripted popup blocked" })
+                val pageHost = try { Uri.parse(tab.url).host.orEmpty() } catch (_: Exception) { "" }
+                recordBlockedPopup(
+                    tab, u, host, reason.orEmpty().ifBlank { "Scripted popup blocked" },
+                    originHost = pageHost,
+                    needsDecision = AdBlock.popupPolicy(prefs) == AdBlock.POPUP_ASK &&
+                        (u.startsWith("http://") || u.startsWith("https://"))
+                )
+            }
+        }
+
+        // Synchronous verdict for window.open / target=_blank in shield.js,
+        // before anything opens. Returns allow, block or ask.
+        @JavascriptInterface
+        fun popupVerdict(url: String?): String {
+            val pageHost = try { Uri.parse(tab.url).host } catch (_: Exception) { null }
+            if (isHomeUrl(tab.url) || !isRealPage(tab.url)) return "allow"
+            return when (popupGateVerdict(tab, url, pageHost)) {
+                PopupVerdict.ALLOW -> "allow"
+                PopupVerdict.ASK -> "ask"
+                PopupVerdict.BLOCK -> "block"
             }
         }
     }

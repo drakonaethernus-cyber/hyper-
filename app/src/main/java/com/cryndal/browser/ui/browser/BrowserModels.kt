@@ -174,7 +174,9 @@ data class BlockedNavBanner(
     val url: String,
     val host: String,
     val reason: String,
-    val isPopup: Boolean
+    val isPopup: Boolean,
+    val originHost: String = "",
+    val needsDecision: Boolean = false
 )
 
 data class SniffedResource(
@@ -309,7 +311,8 @@ data class TabHolder(
     var lastRedirectHopAtMs: Long = 0L,
     var redirectHopCount: Int = 0,
     var redirectBaseDomain: String = "",
-    var lastApprovedRedirectDomain: String = ""
+    var lastApprovedRedirectDomain: String = "",
+    var pageCommittedAtMs: Long = 0L
 )
 
 enum class BrowserToolId {

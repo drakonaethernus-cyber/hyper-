@@ -1343,7 +1343,9 @@ fun BrowserScreen(
                                     color = cs.inverseOnSurface.copy(alpha = 0.82f)
                                 )
                                 Text(
-                                    text = banner.host,
+                                    text = if (banner.originHost.isNotBlank() && banner.originHost != banner.host) {
+                                        banner.originHost + " \u2192 " + banner.host
+                                    } else banner.host,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1360,12 +1362,24 @@ fun BrowserScreen(
                                     )
                                 }
                             }
+                            if (banner.needsDecision) {
+                                TextButton(
+                                    onClick = viewModel::blockPopupForSite,
+                                    modifier = Modifier.testTag("blocked_nav_block_site")
+                                ) {
+                                    Text(
+                                        text = Lang.t("ব্লক করুন"),
+                                        color = cs.inverseOnSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                             TextButton(
                                 onClick = viewModel::openBlockedNavAnyway,
                                 modifier = Modifier.testTag("blocked_nav_open_anyway")
                             ) {
                                 Text(
-                                    text = Lang.t("তবুও খুলুন"),
+                                    text = if (banner.needsDecision) Lang.t("অনুমতি দিন") else Lang.t("তবুও খুলুন"),
                                     color = cs.inversePrimary,
                                     fontWeight = FontWeight.Bold
                                 )

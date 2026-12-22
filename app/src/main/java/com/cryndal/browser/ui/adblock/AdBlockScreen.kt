@@ -288,12 +288,21 @@ fun AdBlockScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                StatMiniPill("Hosts", stats.hostRules, Modifier.weight(1f))
-                                StatMiniPill("Filters", stats.filterRules, Modifier.weight(1f))
-                                StatMiniPill("Cosmetic", stats.cosmeticRules, Modifier.weight(1f))
+                                StatMiniPill(Lang.t("হোস্ট"), stats.hostRules, Modifier.weight(1f))
+                                StatMiniPill(Lang.t("ফিল্টার"), stats.filterRules, Modifier.weight(1f))
+                                StatMiniPill(Lang.t("কসমেটিক"), stats.cosmeticRules, Modifier.weight(1f))
                             }
                         }
                     }
+                }
+
+                item(key = "blocked_popups_counter") {
+                    Text(
+                        text = Lang.t("ব্লক করা পপআপ") + ": " + stats.blockedPopups,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
                 }
 
                 // Popup, redirect & cosmetic protection
