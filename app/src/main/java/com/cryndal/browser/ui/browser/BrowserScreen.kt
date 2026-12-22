@@ -185,6 +185,7 @@ fun BrowserScreen(
     val tubePicker by viewModel.tubePicker.collectAsState()
     val tubeInstallPhase by viewModel.tubeInstallPhase.collectAsState()
     val downloadPicker by viewModel.downloadPicker.collectAsState()
+    val downloadConfirm by viewModel.downloadConfirm.collectAsState()
     val translateSheet by viewModel.translateSheet.collectAsState()
     val langPickerSheet by viewModel.langPickerSheet.collectAsState()
     val siteEditor by viewModel.siteEditor.collectAsState()
@@ -1815,6 +1816,14 @@ fun BrowserScreen(
             onInstallApk = viewModel::relaunchTubeApkInstall,
             onShare = { viewModel.shareCurrentPage(context, data.pageUrl) },
             onDismiss = viewModel::dismissTubePicker
+        )
+    }
+
+    downloadConfirm?.let { confirm ->
+        DownloadConfirmDialog(
+            data = confirm,
+            onConfirm = viewModel::confirmDownload,
+            onDismiss = viewModel::dismissDownloadConfirm
         )
     }
 

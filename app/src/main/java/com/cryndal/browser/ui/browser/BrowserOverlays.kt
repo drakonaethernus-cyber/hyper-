@@ -1868,6 +1868,15 @@ fun DownloadsSheet(
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var filterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Active, 2 = Completed
+    var pendingDelete by remember { mutableStateOf<DownloadRecord?>(null) }
+    var pendingClear by remember { mutableStateOf(false) }
+    fun deleteFile(rec: DownloadRecord) {
+        try {
+            val uri = Uri.parse(rec.uri)
+            if (uri.scheme == "content") context.contentResolver.delete(uri, null, null)
+            else if (uri.scheme == "file") uri.path?.let { java.io.File(it).delete() }
+        } catch (_: Exception) { }
+    }
     val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
 
     ModalBottomSheet(
@@ -1903,7 +1912,7 @@ fun DownloadsSheet(
                 }
                 if (records.isNotEmpty()) {
                     TextButton(
-                        onClick = onClearRecords,
+                        onClick = { pendingClear = true },
                         modifier = Modifier.testTag("clear_downloads_button")
                     ) {
                         Text(Lang.t("তালিকা মুছুন"))
@@ -2269,7 +2278,7 @@ fun DownloadsSheet(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { onDeleteRecord(rec) },
+                                    onClick = { pendingDelete = rec },
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
@@ -2285,6 +2294,54 @@ fun DownloadsSheet(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { rec ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Excluir download?") },
+            text = { Text(rec.name) },
+            confirmButton = {
+                Column {
+                    TextButton(onClick = {
+                        deleteFile(rec)
+                        onDeleteRecord(rec)
+                        pendingDelete = null
+                    }) { Text("Excluir arquivo do aparelho") }
+                    TextButton(onClick = {
+                        onDeleteRecord(rec)
+                        pendingDelete = null
+                    }) { Text("Excluir só da lista") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (pendingClear) {
+        AlertDialog(
+            onDismissRequest = { pendingClear = false },
+            title = { Text("Limpar lista de downloads?") },
+            text = { Text("Limpar só a lista mantém os arquivos no aparelho.") },
+            confirmButton = {
+                Column {
+                    TextButton(onClick = {
+                        records.forEach { deleteFile(it) }
+                        onClearRecords()
+                        pendingClear = false
+                    }) { Text("Limpar lista e excluir arquivos") }
+                    TextButton(onClick = {
+                        onClearRecords()
+                        pendingClear = false
+                    }) { Text("Limpar só a lista") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingClear = false }) { Text("Cancelar") }
+            }
+        )
     }
 }
 

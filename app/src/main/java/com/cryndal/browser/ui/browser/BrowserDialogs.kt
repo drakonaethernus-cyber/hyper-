@@ -1486,6 +1486,60 @@ private fun formatMegabytes(bytes: Long): String {
 }
 
 @Composable
+fun DownloadConfirmDialog(
+    data: DownloadConfirmData,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var folder by remember(data) { mutableStateOf(data.folder) }
+    val origin = remember(data.url) {
+        try { android.net.Uri.parse(data.url).host ?: data.url } catch (_: Exception) { data.url }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Baixar arquivo?") },
+        text = {
+            Column {
+                Text(data.fileName, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("Origem: $origin", style = MaterialTheme.typography.bodySmall)
+                if (data.length > 0) {
+                    Text(
+                        "Tamanho: " + com.cryndal.browser.media.Downloader.sizeText(data.length),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Pasta de destino", style = MaterialTheme.typography.labelLarge)
+                listOf(
+                    "Download" to "Downloads",
+                    "Download/Hyper" to "Downloads/Hyper",
+                    "Pictures/Hyper" to "Imagens/Hyper",
+                    "Movies/Hyper" to "Vídeos/Hyper"
+                ).forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { folder = value }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = folder == value, onClick = { folder = value })
+                        Spacer(Modifier.width(8.dp))
+                        Text(label)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(folder) }) { Text("Baixar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
+}
+
 fun DownloadManagerPickerDialog(
     data: DownloadPickerData,
     onChoose: (pkg: String?) -> Unit,

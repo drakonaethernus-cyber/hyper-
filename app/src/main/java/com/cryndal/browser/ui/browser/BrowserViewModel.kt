@@ -331,6 +331,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _downloadPicker = MutableStateFlow<DownloadPickerData?>(null)
     val downloadPicker: StateFlow<DownloadPickerData?> = _downloadPicker.asStateFlow()
+    private val _downloadConfirm = MutableStateFlow<DownloadConfirmData?>(null)
+    val downloadConfirm: StateFlow<DownloadConfirmData?> = _downloadConfirm.asStateFlow()
 
     private val _translateSheet = MutableStateFlow(false)
     val translateSheet: StateFlow<Boolean> = _translateSheet.asStateFlow()
@@ -6101,18 +6103,43 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } ?: _toastEvents.tryEmit(Lang.t("নেটওয়ার্ক সমস্যা, ফাইলটা নামানো যায়নি"))
             return
         }
+        if (prefs.getBoolean("confirm_download", true)) {
+            _downloadConfirm.value = DownloadConfirmData(
+                url, ua, cd, mime, length,
+                Downloader.fileName(url, cd, mime),
+                prefs.getString("download_folder", "Download") ?: "Download"
+            )
+            return
+        }
+        startDownloadChecked(url, ua, cd, mime, length, prefs.getString("download_folder", "Download") ?: "Download")
+    }
+
+    fun confirmDownload(folder: String) {
+        val data = _downloadConfirm.value ?: return
+        _downloadConfirm.value = null
+        startDownloadChecked(data.url, data.ua, data.cd, data.mime, data.length, folder)
+    }
+
+    fun dismissDownloadConfirm() {
+        _downloadConfirm.value = null
+    }
+
+    private fun startDownloadChecked(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String) {
         if (!hasNotificationPermission() || !hasStoragePermissionForLegacyDownload()) {
+            pendingDownloadFolder = folder
             _permissionEvents.tryEmit(PendingDownloadPerm(url, ua, cd, mime, length))
             return
         }
-        proceedDownload(url, ua, cd, mime, length)
+        proceedDownload(url, ua, cd, mime, length, folder)
     }
 
-    fun proceedDownload(url: String, ua: String?, cd: String?, mime: String?, length: Long) {
+    private var pendingDownloadFolder: String = "Download"
+
+    fun proceedDownload(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String = pendingDownloadFolder) {
         val pref = prefs.getString("dlmgr", "builtin") ?: "builtin"
         val apps = DownloadApps.list(appCtx, url, mime)
         if (pref == "builtin" || pref == "internal" || apps.isEmpty()) {
-            Downloader.start(appCtx, url, ua, cd, mime, length, activeHolder()?.url)
+            Downloader.start(appCtx, url, ua, cd, mime, length, activeHolder()?.url, folder)
             return
         }
         if (pref != "ask") {
@@ -6136,7 +6163,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun chooseDownloadTarget(data: DownloadPickerData, pkg: String?) {
         _downloadPicker.value = null
         if (pkg == null) {
-            Downloader.start(appCtx, data.url, data.ua, data.cd, data.mime, data.length, activeHolder()?.url)
+            Downloader.start(appCtx, data.url, data.ua, data.cd, data.mime, data.length, activeHolder()?.url, pendingDownloadFolder)
         } else {
             DownloadApps.open(appCtx, pkg, data.url, data.mime)
         }

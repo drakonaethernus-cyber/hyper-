@@ -149,6 +149,9 @@ fun SettingsScreen(
     var maxRefresh by remember { mutableStateOf(prefs.getBoolean("maxrefresh", true)) }
     var searchEngine by remember { mutableStateOf(prefs.getString("search", "google") ?: "google") }
     var dlMgr by remember { mutableStateOf(prefs.getString("dlmgr", "builtin") ?: "builtin") }
+    var confirmDownload by remember { mutableStateOf(prefs.getBoolean("confirm_download", true)) }
+    var downloadFolder by remember { mutableStateOf(prefs.getString("download_folder", "Download") ?: "Download") }
+    var showDownloadFolderDialog by remember { mutableStateOf(false) }
     var savePasswords by remember { mutableStateOf(prefs.getBoolean("savecreds", true)) }
     var jsEnabled by remember { mutableStateOf(prefs.getBoolean("js", true)) }
     var adBlock by remember { mutableStateOf(prefs.getBoolean("adblock", true)) }
@@ -456,6 +459,33 @@ fun SettingsScreen(
                             tag = "settings_download_manager_row",
                             trailingChevron = true,
                             onClick = { showDlMgrDialog = true }
+                        )
+                        SectionDivider()
+                        SettingsSwitchRow(
+                            iconRes = R.drawable.ic_download,
+                            title = "Confirmar antes de baixar",
+                            subtitle = "Mostra nome, origem, tamanho e pasta antes do download",
+                            checked = confirmDownload,
+                            tag = "settings_confirm_download_switch",
+                            onCheckedChange = {
+                                confirmDownload = it
+                                prefs.edit().putBoolean("confirm_download", it).apply()
+                                onSettingsChanged()
+                            }
+                        )
+                        SectionDivider()
+                        SettingsRow(
+                            iconRes = R.drawable.ic_download,
+                            title = "Pasta padrão de downloads",
+                            subtitle = when (downloadFolder) {
+                                "Download/Hyper" -> "Downloads/Hyper"
+                                "Pictures/Hyper" -> "Imagens/Hyper"
+                                "Movies/Hyper" -> "Vídeos/Hyper"
+                                else -> "Downloads"
+                            },
+                            tag = "settings_download_folder_row",
+                            trailingChevron = true,
+                            onClick = { showDownloadFolderDialog = true }
                         )
                         SectionDivider()
                         SettingsSwitchRow(
@@ -1285,6 +1315,44 @@ fun SettingsScreen(
                 onSettingsChanged()
             },
             onDismiss = { showDlMgrDialog = false }
+        )
+    }
+
+    if (showDownloadFolderDialog) {
+        AlertDialog(
+            onDismissRequest = { showDownloadFolderDialog = false },
+            title = { Text("Pasta padrão de downloads") },
+            text = {
+                Column {
+                    listOf(
+                        "Download" to "Downloads",
+                        "Download/Hyper" to "Downloads/Hyper",
+                        "Pictures/Hyper" to "Imagens/Hyper",
+                        "Movies/Hyper" to "Vídeos/Hyper"
+                    ).forEach { (value, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    downloadFolder = value
+                                    prefs.edit().putString("download_folder", value).apply()
+                                    showDownloadFolderDialog = false
+                                    onSettingsChanged()
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label)
+                            if (downloadFolder == value) Text("✓", color = cs.primary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDownloadFolderDialog = false }) { Text(Lang.t("বন্ধ")) }
+            }
         )
     }
 

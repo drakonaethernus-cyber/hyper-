@@ -59,7 +59,7 @@ data class DownloadCompletedEvent(
 
 object Downloader {
     class Task(
-        val name: String,
+        var name: String,
         mime: String?,
         val url: String = "",
         val id: String = UUID.randomUUID().toString()
@@ -75,6 +75,7 @@ object Downloader {
         @Volatile var stop: Boolean = false
         @Volatile var paused: Boolean = false
         @Volatile var phase: String = Lang.t("সংযোগ হচ্ছে…")
+        @Volatile var folder: String = Environment.DIRECTORY_DOWNLOADS
 
         fun percent(): Int = if (total <= 0) 0 else ((done * 100L) / total).toInt().coerceIn(0, 100)
 
@@ -197,46 +198,122 @@ object Downloader {
     }
 
     @Suppress("DEPRECATION")
-    fun publishFile(context: Context, src: File, name: String, mime: String?): Uri? {
-        var publicUri: Uri? = null
-        var file: File? = null
+    fun publishFile(
+        context: Context,
+        src: File,
+        name: String,
+        mime: String?,
+        folder: String = Environment.DIRECTORY_DOWNLOADS
+    ): Uri? {
         val safeMime = if (mime.isNullOrEmpty()) "application/octet-stream" else mime
+        val expected = src.length()
         if (Build.VERSION.SDK_INT >= 29) {
+            val collection = when {
+                folder.startsWith("Pictures") -> Uri.parse("content://media/external/images/media")
+                folder.startsWith("Movies") -> Uri.parse("content://media/external/video/media")
+                else -> Uri.parse("content://media/external/downloads")
+            }
+            val finalName = uniqueDisplayName(context, collection, folder, name)
             val cv = ContentValues().apply {
-                put("_display_name", name)
+                put("_display_name", finalName)
                 put("mime_type", safeMime)
-                put("relative_path", Environment.DIRECTORY_DOWNLOADS)
+                put("relative_path", folder)
                 put("is_pending", 1)
             }
-            publicUri = context.contentResolver.insert(Uri.parse("content://media/external/downloads"), cv)
-        } else {
-            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (!dir.exists()) dir.mkdirs()
-            var candidate = File(dir, name)
-            var n = 1
-            while (candidate.exists()) {
-                candidate = File(dir, numbered(name, n++))
+            val uri = context.contentResolver.insert(collection, cv) ?: return null
+            var copied = 0L
+            try {
+                val out = context.contentResolver.openOutputStream(uri, "w") ?: run {
+                    try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                    return null
+                }
+                FileInputStream(src).use { input ->
+                    out.use { o ->
+                        val buf = ByteArray(65536)
+                        var read: Int
+                        while (input.read(buf).also { read = it } > 0) {
+                            o.write(buf, 0, read)
+                            copied += read
+                        }
+                        o.flush()
+                    }
+                }
+            } catch (_: Exception) {
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                return null
             }
-            file = candidate
+            if (copied != expected) {
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                return null
+            }
+            val done = ContentValues().apply {
+                put("is_pending", 0)
+                put("_display_name", finalName)
+            }
+            context.contentResolver.update(uri, done, null, null)
+            return uri
         }
-        val out: OutputStream? = if (publicUri != null) {
-            context.contentResolver.openOutputStream(publicUri)
-        } else {
-            FileOutputStream(file)
+        val dir = File(Environment.getExternalStorageDirectory(), folder)
+        if (!dir.exists()) dir.mkdirs()
+        var candidate = File(dir, name)
+        var n = 1
+        while (candidate.exists()) candidate = File(dir, numbered(name, n++))
+        var copied = 0L
+        try {
+            FileInputStream(src).use { input ->
+                FileOutputStream(candidate).use { o ->
+                    val buf = ByteArray(65536)
+                    var read: Int
+                    while (input.read(buf).also { read = it } > 0) {
+                        o.write(buf, 0, read)
+                        copied += read
+                    }
+                    o.flush()
+                    try { o.fd.sync() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {
+            try { candidate.delete() } catch (_: Exception) {}
+            return null
         }
-        FileInputStream(src).use { input ->
-            out?.use { o ->
-                val buf = ByteArray(65536)
-                var read: Int
-                while (input.read(buf).also { read = it } > 0) o.write(buf, 0, read)
+        if (copied != expected || candidate.length() != expected) {
+            try { candidate.delete() } catch (_: Exception) {}
+            return null
+        }
+        return Uri.fromFile(candidate)
+    }
+
+    private fun uniqueDisplayName(context: Context, collection: Uri, folder: String, name: String): String {
+        fun exists(candidate: String): Boolean {
+            return try {
+                context.contentResolver.query(
+                    collection,
+                    arrayOf("_id"),
+                    "_display_name=? AND relative_path=?",
+                    arrayOf(candidate, folder.trimEnd('/') + "/"),
+                    null
+                )?.use { it.moveToFirst() } ?: false
+            } catch (_: Exception) {
+                false
             }
         }
-        if (publicUri != null) {
-            val done = ContentValues().apply { put("is_pending", 0) }
-            context.contentResolver.update(publicUri, done, null, null)
-            return publicUri
+        if (!exists(name)) return name
+        var n = 1
+        while (true) {
+            val candidate = numbered(name, n++)
+            if (!exists(candidate)) return candidate
         }
-        return file?.let { Uri.fromFile(it) }
+    }
+
+    fun publishedName(context: Context, uri: Uri?, fallback: String): String {
+        if (uri == null) return fallback
+        return try {
+            context.contentResolver.query(uri, arrayOf("_display_name"), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } ?: fallback else fallback
+            } ?: fallback
+        } catch (_: Exception) {
+            fallback
+        }
     }
 
     fun saveDataUrl(
@@ -268,6 +345,10 @@ object Downloader {
                 FileOutputStream(temp).use { it.write(bytes) }
                 val uri = publishFile(appCtx, temp, name, parsedMime)
                 temp.delete()
+                if (uri == null) {
+                    toast(appCtx, "Não foi possível salvar o arquivo baixado.")
+                    return@Thread
+                }
                 PrefsStore.addDownloadRecord(
                     context = appCtx,
                     name = name,
@@ -291,13 +372,15 @@ object Downloader {
         contentDisposition: String?,
         mime: String?,
         len: Long,
-        referer: String? = null
+        referer: String? = null,
+        folder: String = Environment.DIRECTORY_DOWNLOADS
     ) {
         val appCtx = context.applicationContext
         Lang.init(appCtx, PrefsStore.prefs(appCtx))
         val task = Task(fileName(url, contentDisposition, mime), mime, url)
         task.total = if (len > 0) len else 0L
         task.selfUpdate = isAppUpdate(url, task.name)
+        task.folder = folder.ifBlank { Environment.DIRECTORY_DOWNLOADS }
         addTask(task)
         DownloadService.start(appCtx)
         Notify.start(appCtx, task)
@@ -308,7 +391,6 @@ object Downloader {
         }.start()
     }
 
-    @Suppress("DEPRECATION")
     private fun runDownload(
         ctx: Context,
         url: String,
@@ -316,20 +398,27 @@ object Downloader {
         task: Task,
         referer: String?
     ) {
-        var publicUri: Uri? = null
-        var file: File? = null
+        // Baixa sempre para arquivo temporário privado. O destino público só
+        // recebe o arquivo depois da conferência de tamanho, para nunca
+        // marcar como concluído nem abrir instalador com arquivo parcial.
+        val temp = File(ctx.cacheDir, "dl_" + task.id + ".part")
         var fail: String? = null
+        var incompleteAttempts = 0
+        val maxIncompleteAttempts = 4
 
         try {
+            if (temp.exists()) temp.delete()
             while (!task.stop) {
                 while (task.paused && !task.stop) {
                     try { Thread.sleep(250) } catch (_: Exception) {}
                 }
                 if (task.stop) break
 
+                task.done = if (temp.exists()) temp.length() else 0L
                 val resumeFrom = task.done
                 var cn: HttpURLConnection? = null
                 var pausedMidStream = false
+                var streamEnded = false
                 try {
                     cn = (URL(url).openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = true
@@ -343,132 +432,152 @@ object Downloader {
                         if (!cookie.isNullOrEmpty()) setRequestProperty("Cookie", cookie)
                         if (!referer.isNullOrEmpty()) setRequestProperty("Referer", referer)
                         setRequestProperty("Accept", "*/*")
+                        setRequestProperty("Accept-Encoding", "identity")
                         if (resumeFrom > 0L) {
                             setRequestProperty("Range", "bytes=$resumeFrom-")
                         }
                     }
 
                     val code = cn.responseCode
-                    if (code !in 200..399) {
+                    if (code == 416 && task.total > 0L && resumeFrom >= task.total) {
+                        streamEnded = true
+                    } else if (code !in 200..399) {
                         fail = "${Lang.t("সার্ভার ফাইলটা দিচ্ছে না (")}$code)"
                         break
-                    }
-
-                    val appendMode = resumeFrom > 0L && code == 206
-                    if (resumeFrom > 0L && code == 200) {
-                        // Server rejected Range; restart cleanly into existing target
-                        task.done = 0L
-                    }
-
-                    cn.getHeaderField("Content-Length")?.trim()?.toLongOrNull()?.let { parsed ->
-                        if (parsed > 0) {
-                            task.total = if (appendMode) resumeFrom + parsed else parsed
-                        }
-                    }
-
-                    if (publicUri == null && file == null) {
-                        if (Build.VERSION.SDK_INT >= 29) {
-                            val cv = ContentValues().apply {
-                                put("_display_name", task.name)
-                                put("mime_type", task.mime.ifEmpty { "application/octet-stream" })
-                                put("relative_path", Environment.DIRECTORY_DOWNLOADS)
-                                put("is_pending", 1)
-                            }
-                            publicUri = ctx.contentResolver.insert(Uri.parse("content://media/external/downloads"), cv)
-                            if (publicUri == null) {
-                                fail = Lang.t("ফোনে ফাইল রাখার জায়গা পাওয়া যায়নি")
-                                break
-                            }
-                        } else {
-                            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                            if (!dir.exists()) dir.mkdirs()
-                            var candidate = File(dir, task.name)
-                            var n = 1
-                            while (candidate.exists()) candidate = File(dir, numbered(task.name, n++))
-                            file = candidate
-                        }
-                    }
-
-                    val out: OutputStream? = if (publicUri != null) {
-                        val mode = if (appendMode) "wa" else "w"
-                        ctx.contentResolver.openOutputStream(publicUri!!, mode)
                     } else {
-                        FileOutputStream(file, appendMode)
-                    }
-                    if (out == null) {
-                        fail = Lang.t("ফাইল লেখা যাচ্ছে না")
-                        break
-                    }
+                        val appendMode = resumeFrom > 0L && code == 206
+                        if (resumeFrom > 0L && code == 200) {
+                            // Servidor recusou a retomada: recomeça do zero no temporário.
+                            task.done = 0L
+                        }
 
-                    out.use { o ->
-                        cn.inputStream.use { input ->
-                            val buf = ByteArray(32768)
-                            var lastTime = System.currentTimeMillis()
-                            var lastBytes = task.done
-                            task.phase = Lang.t("চলছে")
-                            Notify.tick(ctx, task)
-                            publishSnapshots()
-                            while (!task.stop && !task.paused) {
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                o.write(buf, 0, n)
-                                task.done += n
-                                val now = System.currentTimeMillis()
-                                if (now - lastTime >= 350) {
-                                    task.speed = (task.done - lastBytes) * 1000L / (now - lastTime).coerceAtLeast(1)
-                                    lastBytes = task.done
-                                    lastTime = now
-                                    Notify.tick(ctx, task)
-                                    publishSnapshots()
+                        cn.getHeaderField("Content-Range")?.let { range ->
+                            val totalPart = range.substringAfter('/', "").trim().toLongOrNull()
+                            if (totalPart != null && totalPart > 0L) task.total = totalPart
+                        }
+                        if (task.total <= 0L || !appendMode) {
+                            cn.getHeaderField("Content-Length")?.trim()?.toLongOrNull()?.let { parsed ->
+                                if (parsed > 0L) {
+                                    task.total = if (appendMode) resumeFrom + parsed else parsed
                                 }
                             }
-                            o.flush()
-                            if (task.paused && !task.stop) {
-                                pausedMidStream = true
+                        }
+
+                        FileOutputStream(temp, appendMode).use { o ->
+                            cn.inputStream.use { input ->
+                                val buf = ByteArray(32768)
+                                var lastTime = System.currentTimeMillis()
+                                var lastBytes = task.done
+                                task.phase = Lang.t("চলছে")
+                                Notify.tick(ctx, task)
+                                publishSnapshots()
+                                while (!task.stop && !task.paused) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    o.write(buf, 0, n)
+                                    task.done += n
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastTime >= 350) {
+                                        task.speed = (task.done - lastBytes) * 1000L / (now - lastTime).coerceAtLeast(1)
+                                        lastBytes = task.done
+                                        lastTime = now
+                                        Notify.tick(ctx, task)
+                                        publishSnapshots()
+                                    }
+                                }
+                                o.flush()
+                                try { o.fd.sync() } catch (_: Exception) {}
+                                if (task.paused && !task.stop) {
+                                    pausedMidStream = true
+                                } else if (!task.stop) {
+                                    streamEnded = true
+                                }
                             }
                         }
                     }
-                    if (!pausedMidStream) {
-                        break
-                    }
+                } catch (_: Exception) {
+                    if (task.stop) break
+                    // Queda de rede no meio: tenta retomar do ponto gravado.
+                    streamEnded = true
                 } finally {
                     try { cn?.disconnect() } catch (_: Exception) {}
                 }
+
+                if (task.stop) break
+                if (pausedMidStream) continue
+                if (!streamEnded) continue
+
+                task.done = if (temp.exists()) temp.length() else 0L
+                if (task.total > 0L && task.done > task.total) {
+                    fail = "Download corrompido: tamanho recebido maior que o esperado. Tente baixar de novo."
+                    break
+                }
+                if (task.total > 0L && task.done < task.total) {
+                    incompleteAttempts++
+                    if (incompleteAttempts > maxIncompleteAttempts) {
+                        fail = "Download incompleto: chegou " + sizeText(task.done) +
+                            " de " + sizeText(task.total) + ". Tente baixar de novo."
+                        break
+                    }
+                    task.phase = "Retomando download…"
+                    Notify.tick(ctx, task)
+                    publishSnapshots()
+                    try { Thread.sleep(800) } catch (_: Exception) {}
+                    continue
+                }
+                break
             }
         } catch (_: Exception) {
-            if (!task.stop) {
+            if (!task.stop && fail == null) {
                 fail = Lang.t("নেটওয়ার্ক সমস্যা, ফাইলটা নামানো যায়নি")
             }
         }
 
         if (task.stop) {
             removeTask(task)
-            deleteTarget(ctx, publicUri, file)
+            try { temp.delete() } catch (_: Exception) {}
             Notify.cancel(ctx)
             toast(ctx, Lang.t("ডাউনলোড বাতিল হয়েছে"))
             return
         }
 
+        if (fail == null) {
+            task.done = if (temp.exists()) temp.length() else 0L
+            if (!temp.exists() || task.done <= 0L ||
+                (task.total > 0L && task.done != task.total)
+            ) {
+                fail = if (task.total > 0L) {
+                    "Download incompleto: chegou " + sizeText(task.done) +
+                        " de " + sizeText(task.total) + ". Tente baixar de novo."
+                } else {
+                    "Download incompleto. Tente baixar de novo."
+                }
+            }
+        }
+
         if (fail != null) {
             removeTask(task)
-            deleteTarget(ctx, publicUri, file)
+            try { temp.delete() } catch (_: Exception) {}
             Notify.fail(ctx, task.name, fail)
             toast(ctx, fail)
             return
         }
 
-        if (publicUri != null) {
-            try {
-                val cv = ContentValues().apply { put("is_pending", 0) }
-                ctx.contentResolver.update(publicUri!!, cv, null, null)
-            } catch (_: Exception) {}
+        val record = publishFile(ctx, temp, task.name, task.mime, task.folder)
+        try { temp.delete() } catch (_: Exception) {}
+        if (record == null) {
+            removeTask(task)
+            val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
+            Notify.fail(ctx, task.name, msg)
+            toast(ctx, msg)
+            return
         }
 
-        val record = publicUri ?: file?.let { Uri.fromFile(it) }
+        task.name = publishedName(ctx, record, task.name)
         PrefsStore.addDownloadRecord(
             context = ctx,
             name = task.name,
-            uri = record?.toString().orEmpty(),
+            uri = record.toString(),
             mime = task.mime,
             size = task.done,
             sourceUrl = task.url
@@ -490,11 +599,6 @@ object Downloader {
         Handler(Looper.getMainLooper()).post {
             try { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
         }
-    }
-
-    private fun deleteTarget(ctx: Context, uri: Uri?, file: File?) {
-        try { if (uri != null) ctx.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
-        try { file?.delete() } catch (_: Exception) {}
     }
 
     private fun numbered(name: String, n: Int): String {

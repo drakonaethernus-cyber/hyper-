@@ -75,6 +75,16 @@ data class LinkSheetData(
     val video: String
 )
 
+data class DownloadConfirmData(
+    val url: String,
+    val ua: String?,
+    val cd: String?,
+    val mime: String?,
+    val length: Long,
+    val fileName: String,
+    val folder: String
+)
+
 data class DownloadPickerData(
     val url: String,
     val ua: String?,
