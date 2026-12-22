@@ -331,6 +331,7 @@
   function attempt() {
     var k = detect();
     if (k === "inicial" || k === "lista") hideSite();
+    else showSite();
     skeleton();
     var existing = document.getElementById("__hyper_overlay");
     if (existing && existing.querySelector(".grid, .list")) return;
