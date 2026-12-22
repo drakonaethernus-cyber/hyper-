@@ -10,6 +10,7 @@ package com.cryndal.browser.ui.browser
 
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.os.Bundle
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -323,7 +324,12 @@ data class TabHolder(
     var redirectBaseDomain: String = "",
     var lastApprovedRedirectDomain: String = "",
     var pageCommittedAtMs: Long = 0L,
-    var lastJsAlertAtMs: Long = 0L
+    var lastJsAlertAtMs: Long = 0L,
+    var lastActivatedAtMs: Long = 0L,
+    var savedWebState: Bundle? = null,
+    var savedScrollX: Int = 0,
+    var savedScrollY: Int = 0,
+    var pendingScrollRestore: Boolean = false
 )
 
 enum class BrowserToolId {

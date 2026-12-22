@@ -19,6 +19,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets as PlatformWindowInsets
 import android.webkit.WebView
@@ -167,6 +168,7 @@ fun BrowserScreen(
     val langCode by Lang.langFlow.collectAsState()
     val tabs by viewModel.tabs.collectAsState()
     val activeTabId by viewModel.activeTabId.collectAsState()
+    val retainedTabIds by viewModel.retainedTabIds.collectAsState()
     val addressText by viewModel.addressText.collectAsState()
     val isUrlFocused by viewModel.isUrlFocused.collectAsState()
     val overlay by viewModel.overlay.collectAsState()
@@ -730,6 +732,7 @@ fun BrowserScreen(
                     WebViewContainerHost(
                         hostContext = hostContext,
                         activeTabId = activeTabId,
+                        retainedTabIds = retainedTabIds,
                         webViewEpoch = webViewEpoch,
                         pullToRefreshEnabled = pullToRefreshEnabled &&
                             !onHomePage &&
@@ -2050,6 +2053,7 @@ fun BrowserScreen(
 private fun WebViewContainerHost(
     hostContext: Context,
     activeTabId: String,
+    retainedTabIds: List<String>,
     webViewEpoch: Int,
     pullToRefreshEnabled: Boolean,
     onRefresh: () -> Unit,
@@ -2103,22 +2107,50 @@ private fun WebViewContainerHost(
                     triggeredHaptic = false
                     onRefresh()
                 }
-                val webView = viewModel.getOrCreateWebView(hostContext, activeTabId)
-                webView.fitsSystemWindows = false
-                webView.setPadding(0, 0, 0, 0)
-                ViewCompat.setOnApplyWindowInsetsListener(webView) { _, _ -> WindowInsetsCompat.CONSUMED }
-                if (container.childCount != 1 || container.getChildAt(0) !== webView) {
-                    (webView.parent as? ViewGroup)?.removeView(webView)
+                // Keep recent tabs attached behind the active one. Detaching a
+                // WebView on every switch made pages reload and re-verify;
+                // hidden retained tabs stay alive, active stays on top.
+                val activeWebView = viewModel.getOrCreateWebView(hostContext, activeTabId)
+                val orderedIds = retainedTabIds.filter { it != activeTabId } + activeTabId
+                val wanted = orderedIds.mapNotNull { id ->
+                    if (id == activeTabId) activeWebView else viewModel.webViewForTab(id)
+                }.distinct()
+                val current = (0 until container.childCount).map { container.getChildAt(it) }
+                if (current != wanted) {
+                    wanted.forEach { wv ->
+                        (wv.parent as? ViewGroup)?.let { parent ->
+                            if (parent !== container) parent.removeView(wv)
+                        }
+                    }
                     container.removeAllViews()
-                    container.addView(
-                        webView,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
+                    wanted.forEach { wv ->
+                        container.addView(
+                            wv,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
                         )
-                    )
+                    }
                 }
-                webView.onResume()
+                wanted.forEach { wv ->
+                    wv.fitsSystemWindows = false
+                    wv.setPadding(0, 0, 0, 0)
+                    ViewCompat.setOnApplyWindowInsetsListener(wv) { _, _ ->
+                        WindowInsetsCompat.CONSUMED
+                    }
+                    val isActive = wv === activeWebView
+                    wv.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
+                    wv.isClickable = isActive
+                    wv.isFocusable = isActive
+                    wv.importantForAccessibility = if (isActive) {
+                        View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    } else {
+                        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    }
+                }
+                activeWebView.bringToFront()
+                activeWebView.onResume()
             },
             onRelease = { container ->
                 container.removeAllViews()

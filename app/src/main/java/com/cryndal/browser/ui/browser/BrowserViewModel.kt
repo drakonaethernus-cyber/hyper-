@@ -11,6 +11,7 @@ package com.cryndal.browser.ui.browser
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,6 +19,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -25,11 +27,14 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.net.Uri
 import android.net.http.SslError
+import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.PowerManager
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
@@ -253,6 +258,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _activeTabId = MutableStateFlow("")
     val activeTabId: StateFlow<String> = _activeTabId.asStateFlow()
+
+    // Tabs whose WebView stays attached (hidden behind the active one) so
+    // switching back does not reload the page or re-run site verification.
+    private val _retainedTabIds = MutableStateFlow<List<String>>(emptyList())
+    val retainedTabIds: StateFlow<List<String>> = _retainedTabIds.asStateFlow()
 
     private val _addressText = MutableStateFlow("")
     val addressText: StateFlow<String> = _addressText.asStateFlow()
@@ -852,6 +862,81 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun activeWebView(): WebView? = activeHolder()?.webView
 
+    fun webViewForTab(tabId: String): WebView? =
+        holders.firstOrNull { it.id == tabId }?.webView
+
+    private fun retainedTabLimit(): Int {
+        val power = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (power?.isPowerSaveMode == true) return 2
+        val battery = appCtx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        val pct = if (level >= 0 && scale > 0) level * 100 / scale else 100
+        if (!charging && pct <= 20) return 2
+        val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return 3
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        if (info.lowMemory || info.availMem < 700L * 1024 * 1024) return 2
+        val totalGb = info.totalMem.toDouble() / (1024.0 * 1024 * 1024)
+        return when {
+            totalGb >= 5.5 && info.availMem >= 1200L * 1024 * 1024 -> 4
+            totalGb >= 3.5 -> 3
+            else -> 2
+        }
+    }
+
+    private fun pauseHiddenMedia(w: WebView) {
+        try {
+            w.evaluateJavascript(
+                "document.querySelectorAll('video,audio').forEach(function(m){try{if(!m.paused)m.pause()}catch(e){}});",
+                null
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    // Keep the active tab plus the most recently used ones alive and attached.
+    // Older WebViews are evicted only past the memory/battery limit, after
+    // saving history/form state and scroll so returning restores as much as
+    // Android allows instead of starting from a bare URL.
+    private fun refreshRetainedTabs() {
+        val activeId = _activeTabId.value
+        holders.firstOrNull { it.id == activeId }?.lastActivatedAtMs =
+            System.currentTimeMillis()
+        val limit = retainedTabLimit()
+        val recent = holders
+            .filter { it.id != activeId && it.webView != null }
+            .sortedByDescending { it.lastActivatedAtMs }
+            .take((limit - 1).coerceAtLeast(0))
+            .map { it.id }
+        val keep = (recent + activeId).filter { it.isNotEmpty() }
+        holders.forEach { h ->
+            val w = h.webView ?: return@forEach
+            if (h.id == activeId) {
+                try { w.onResume() } catch (_: Exception) {}
+            } else if (h.id in keep) {
+                pauseHiddenMedia(w)
+            } else {
+                try {
+                    val state = Bundle()
+                    w.saveState(state)
+                    h.savedWebState = state
+                    h.savedScrollX = w.scrollX
+                    h.savedScrollY = w.scrollY
+                    h.pendingScrollRestore = true
+                } catch (_: Exception) {
+                }
+                destroyWebView(w, h.isIncognito)
+                h.webView = null
+            }
+        }
+        _retainedTabIds.value = keep
+    }
+
     fun isHomeUrl(url: String?): Boolean = url != null && url.startsWith(HOME_ASSET)
 
     fun isRealPage(url: String?): Boolean =
@@ -1004,11 +1089,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         h.webView = web
         if (h.skipInitialLoad) {
             h.skipInitialLoad = false
-        } else if (h.url.isNotEmpty()) {
-            val target = if (h.url == "home" || isHomeUrl(h.url)) homeUrl() else h.url
-            h.url = target
-            web.loadUrl(target)
+        } else {
+            val restored = h.savedWebState?.let { state ->
+                try { web.restoreState(state) } catch (_: Exception) { null }
+            }
+            h.savedWebState = null
+            if (restored == null && h.url.isNotEmpty()) {
+                val target = if (h.url == "home" || isHomeUrl(h.url)) homeUrl() else h.url
+                h.url = target
+                web.loadUrl(target)
+            }
         }
+        refreshRetainedTabs()
         publishTabs()
         return web
     }
@@ -1287,6 +1379,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 if (prefs.getBoolean("js", true)) {
                 }
             }
+            if (tab.pendingScrollRestore && view != null) {
+                tab.pendingScrollRestore = false
+                view.post { view.scrollTo(tab.savedScrollX, tab.savedScrollY) }
+            }
             publishTabs()
             if (tab.id == _activeTabId.value) {
                 scheduleThumbCapture(tab.id, if (isHomeUrl(u)) 280L else 420L)
@@ -1451,7 +1547,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
             val transport = resultMsg?.obj as? WebView.WebViewTransport
             if (transport != null && view != null && holders.size < MAX_TABS) {
-                activeWebView()?.onPause()
                 val newId = UUID.randomUUID().toString()
                 val childHolder = TabHolder(
                     id = newId,
@@ -1473,6 +1568,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val childWeb = getOrCreateWebView(view.context, newId)
                 transport.webView = childWeb
                 resultMsg.sendToTarget()
+                refreshRetainedTabs()
                 refreshNetworkLogs()
                 publishTabs()
                 return true
@@ -2000,7 +2096,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     val scale = 320f / w.width.toFloat()
                     drawFallbackThumb(w, cur, 320, (w.height * scale).toInt().coerceIn(120, 640), scale)
                 }
-                w.onPause()
             }
         }
         val id = UUID.randomUUID().toString()
@@ -2020,6 +2115,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _pendingAdRule.value = null
         stopAutoScroll()
         showBars()
+        refreshRetainedTabs()
         refreshNetworkLogs()
         publishTabs()
         saveSession()
@@ -2052,7 +2148,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     val scale = 320f / w.width.toFloat()
                     drawFallbackThumb(w, cur, 320, (w.height * scale).toInt().coerceIn(120, 640), scale)
                 }
-                w.onPause()
             }
         }
         _activeTabId.value = id
@@ -2065,6 +2160,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _pendingAdRule.value = null
         stopAutoScroll()
         showBars()
+        refreshRetainedTabs()
         refreshNetworkLogs()
         publishTabs()
     }
@@ -2117,6 +2213,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (lastActiveNormalTabId == id) {
             lastActiveNormalTabId = holders.firstOrNull { !it.isIncognito }?.id
         }
+        refreshRetainedTabs()
         refreshNetworkLogs()
         publishTabs()
         saveSession()
@@ -2175,6 +2272,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun resumeWebViews() {
         try {
             activeWebView()?.onResume()
+            refreshRetainedTabs()
         } catch (_: Exception) {
         }
     }
