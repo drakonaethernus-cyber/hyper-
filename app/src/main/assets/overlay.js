@@ -139,11 +139,57 @@
     document.getElementById("__hyper_close").onclick = function () { root.remove(); };
   }
 
+  function themePlayer() {
+    if (document.getElementById("__hyper_player_theme")) return;
+    var title = clean((document.querySelector("h1") || {}).textContent || document.title);
+    var bar = document.createElement("div");
+    bar.id = "__hyper_player_theme";
+    bar.innerHTML =
+      "<style>" +
+      "body{background:#0d0505!important}" +
+      "#__hyper_player_theme{position:sticky;top:0;z-index:2147483645;display:flex;align-items:center;gap:10px;" +
+      "background:rgba(20,8,8,.97);color:#f5e9e9;font-family:system-ui,sans-serif;padding:12px 14px;" +
+      "border-bottom:1px solid rgba(255,120,120,.25)}" +
+      "#__hyper_player_theme .pt{flex:1;font-size:16px;font-weight:700;line-height:1.3}" +
+      "#__hyper_player_theme .orig{background:#2a1212;color:#ffb3b3;border:1px solid rgba(255,80,80,.45);" +
+      "border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;flex:none}" +
+      "</style>" +
+      '<div class="pt">' + esc(title) + "</div>" +
+      '<button class="orig" id="__hyper_player_orig">Site original</button>';
+    document.body.insertBefore(bar, document.body.firstChild);
+    document.getElementById("__hyper_player_orig").onclick = function () {
+      bar.remove();
+      var syn = document.getElementById("__hyper_synopsis");
+      if (syn) syn.remove();
+    };
+    // Sinopse: paragrafo mais longo da pagina, exibido no tema do Hyper.
+    var best = "";
+    var ps = document.querySelectorAll("p");
+    for (var i = 0; i < ps.length; i++) {
+      var t = clean(ps[i].textContent);
+      if (t.length > best.length && t.length >= 80 &&
+          !/telegram|vip|alugue|api xtream|copyright/i.test(t)) best = t;
+    }
+    if (best) {
+      var syn = document.createElement("div");
+      syn.id = "__hyper_synopsis";
+      syn.innerHTML =
+        "<style>#__hyper_synopsis{background:#1c0d0d;color:#e8d5d5;font-family:system-ui,sans-serif;" +
+        "border:1px solid rgba(255,120,120,.18);border-radius:16px;padding:14px;margin:12px;" +
+        "font-size:14.5px;line-height:1.55}" +
+        "#__hyper_synopsis .st{color:#ffb3b3;font-weight:700;font-size:13px;margin-bottom:6px;" +
+        "text-transform:uppercase;letter-spacing:.06em}</style>" +
+        '<div class="st">Sinopse</div>' + esc(best);
+      bar.after(syn);
+    }
+  }
+
   function run() {
     try {
       var kind = detect();
       if (kind === "inicial") build(kind, cards());
       else if (kind === "lista") build(kind, episodeLinks());
+      else if (kind === "player") themePlayer();
     } catch (e) { }
   }
   function skeleton() {
