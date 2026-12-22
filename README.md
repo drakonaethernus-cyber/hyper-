@@ -26,18 +26,18 @@ APK direto, sem zip:
 
 - **Reprodutor de vídeo próprio**: reconhece o vídeo da página e reproduz no player do Hyper, com seleção de qualidade quando o site oferece mais de uma e modo janela flutuante (PiP).
 - **Captura de mídia do site**: lista vídeos, fotos e áudios encontrados na página, com reproduzir como ação principal.
-- **Hyper Download**: gerenciador de downloads próprio para baixar vídeo e arquivos quando você quiser, como ação secundária ao reproduzir.
+- **Hyper Download**: gerenciador de downloads próprio para baixar vídeos e arquivos.
 - **Bloqueador de anúncios e rastreadores**: listas de filtros, filtragem cosmética e proteção contra redirecionamentos inesperados.
-- **Bloqueador de pop-ups**: política de perguntar antes de abrir nova janela, para você permitir ou bloquear.
-- **Página inicial limpa**: só o logo do Hyper, buscador do Google e os links rápidos que você mesmo adicionar.
+- **Bloqueador de pop-ups**: pergunta antes de abrir novas janelas.
+- **Página inicial limpa**: logo do Hyper, buscador do Google e links rápidos adicionados pelo usuário.
 - **Tema Padrão vermelho e preto**: cores personalizáveis, com opções claro, escuro, sempre escuro e seguir o sistema.
 - **Português brasileiro**: interface traduzida para pt-BR.
-- **Senhas locais**: senhas salvas apenas neste celular, sem envio a servidores.
+- **Senhas locais**: senhas armazenadas apenas no aparelho, sem envio a servidores.
 - **Privacidade**: sem telemetria nem rastreamento do próprio aplicativo.
 
 ## Em desenvolvimento
 
-- **Sala para assistir junto**: sala com vídeo em cima e conversa embaixo, entrada por código pela internet, sincronizando vídeo, reprodução, pausa e busca. Ainda em desenvolvimento, sem promessa de estar pronta.
+- **Sala para assistir junto**: reprodução sincronizada e conversa integrada, com acesso por código. Em desenvolvimento.
 
 ## Origem e licença
 
