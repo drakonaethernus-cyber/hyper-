@@ -74,6 +74,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -1908,6 +1909,10 @@ fun DownloadsSheet(
     var filterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Active, 2 = Completed
     var pendingDelete by remember { mutableStateOf<DownloadRecord?>(null) }
     var pendingClear by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingBulkDelete by remember { mutableStateOf(false) }
+    fun recKey(rec: DownloadRecord) = "${rec.uri}-${rec.timestamp}"
     fun deleteFile(rec: DownloadRecord) {
         try {
             val uri = Uri.parse(rec.uri)
@@ -1944,12 +1949,17 @@ fun DownloadsSheet(
                         color = cs.onSurfaceVariant
                     )
                 }
-                if (records.isNotEmpty()) {
-                    TextButton(
-                        onClick = { pendingClear = true },
-                        modifier = Modifier.testTag("clear_downloads_button")
-                    ) {
-                        Text(Lang.t("তালিকা মুছুন"))
+                if (records.isNotEmpty() && !selecting) {
+                    Row {
+                        TextButton(onClick = { selecting = true; selectedKeys = emptySet() }) {
+                            Text("Selecionar")
+                        }
+                        TextButton(
+                            onClick = { pendingClear = true },
+                            modifier = Modifier.testTag("clear_downloads_button")
+                        ) {
+                            Text(Lang.t("তালিকা মুছুন"))
+                        }
                     }
                 }
             }
@@ -1971,6 +1981,33 @@ fun DownloadsSheet(
                         label = { Text(label, maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            if (selecting) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${selectedKeys.size} selecionado(s)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row {
+                        TextButton(onClick = {
+                            selectedKeys = records.map { recKey(it) }.toSet()
+                        }) { Text("Todos") }
+                        TextButton(
+                            onClick = { if (selectedKeys.isNotEmpty()) pendingBulkDelete = true },
+                            enabled = selectedKeys.isNotEmpty()
+                        ) { Text("Excluir") }
+                        TextButton(onClick = { selecting = false; selectedKeys = emptySet() }) {
+                            Text("Cancelar")
+                        }
+                    }
                 }
             }
 
@@ -2261,12 +2298,26 @@ fun DownloadsSheet(
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(onClick = openAction)
+                                .clickable(onClick = {
+                                    if (selecting) {
+                                        val k = recKey(rec)
+                                        selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k
+                                    } else openAction()
+                                })
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (selecting) {
+                                    Checkbox(
+                                        checked = recKey(rec) in selectedKeys,
+                                        onCheckedChange = { checked ->
+                                            val k = recKey(rec)
+                                            selectedKeys = if (checked) selectedKeys + k else selectedKeys - k
+                                        }
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = cs.surfaceContainerHigh,
@@ -2362,23 +2413,69 @@ fun DownloadsSheet(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Excluir download?") },
-            text = { Text(rec.name) },
-            confirmButton = {
+            text = {
                 Column {
-                    TextButton(onClick = {
-                        deleteFile(rec)
-                        onDeleteRecord(rec)
-                        pendingDelete = null
-                    }) { Text("Excluir arquivo do aparelho") }
-                    TextButton(onClick = {
-                        onDeleteRecord(rec)
-                        pendingDelete = null
-                    }) { Text("Excluir só da lista") }
+                    Text(rec.name)
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(
+                        onClick = {
+                            deleteFile(rec)
+                            onDeleteRecord(rec)
+                            pendingDelete = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Excluir arquivo do aparelho") }
+                    TextButton(
+                        onClick = {
+                            onDeleteRecord(rec)
+                            pendingDelete = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Excluir só da lista") }
+                    TextButton(
+                        onClick = { pendingDelete = null },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Cancelar") }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
-            }
+            confirmButton = {}
+        )
+    }
+
+    if (pendingBulkDelete) {
+        val chosen = records.filter { recKey(it) in selectedKeys }
+        AlertDialog(
+            onDismissRequest = { pendingBulkDelete = false },
+            title = { Text("Excluir ${chosen.size} download(s)?") },
+            text = {
+                Column {
+                    Text("Você pode excluir os arquivos do aparelho ou só tirar da lista.")
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(
+                        onClick = {
+                            chosen.forEach { deleteFile(it); onDeleteRecord(it) }
+                            pendingBulkDelete = false
+                            selecting = false
+                            selectedKeys = emptySet()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Excluir arquivos do aparelho") }
+                    TextButton(
+                        onClick = {
+                            chosen.forEach { onDeleteRecord(it) }
+                            pendingBulkDelete = false
+                            selecting = false
+                            selectedKeys = emptySet()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Excluir só da lista") }
+                    TextButton(
+                        onClick = { pendingBulkDelete = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Cancelar") }
+                }
+            },
+            confirmButton = {}
         )
     }
 
@@ -2386,23 +2483,32 @@ fun DownloadsSheet(
         AlertDialog(
             onDismissRequest = { pendingClear = false },
             title = { Text("Limpar lista de downloads?") },
-            text = { Text("Limpar só a lista mantém os arquivos no aparelho.") },
-            confirmButton = {
+            text = {
                 Column {
-                    TextButton(onClick = {
-                        records.forEach { deleteFile(it) }
-                        onClearRecords()
-                        pendingClear = false
-                    }) { Text("Limpar lista e excluir arquivos") }
-                    TextButton(onClick = {
-                        onClearRecords()
-                        pendingClear = false
-                    }) { Text("Limpar só a lista") }
+                    Text("Limpar só a lista mantém os arquivos no aparelho.")
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(
+                        onClick = {
+                            records.forEach { deleteFile(it) }
+                            onClearRecords()
+                            pendingClear = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Limpar lista e excluir arquivos") }
+                    TextButton(
+                        onClick = {
+                            onClearRecords()
+                            pendingClear = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Limpar só a lista") }
+                    TextButton(
+                        onClick = { pendingClear = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Cancelar") }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingClear = false }) { Text("Cancelar") }
-            }
+            confirmButton = {}
         )
     }
 }
