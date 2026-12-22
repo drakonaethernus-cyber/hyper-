@@ -1051,7 +1051,10 @@ class PlayerActivity : ComponentActivity() {
             else -> target.substringBefore('?').substringAfterLast('.', "mp4").take(5)
         }
         val cd = if (videoTitle.isNotBlank()) {
-            val safe = videoTitle.replace(Regex("[\\/:*?\"<>|]"), " ").trim()
+            val cleanTitle = videoTitle
+                .replace(Regex("""\s*[-|]\s*(RedeCanais|Animes Online|Assistir Online).*""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s+"""), " ").trim()
+            val safe = cleanTitle.replace(Regex("[\\/:*?\"<>|]"), " ").trim().take(90)
             "attachment; filename=\"$safe.$ext\""
         } else null
         Downloader.start(this, target, agent.ifBlank { null }, cd, mime, 0L, referer.ifEmpty { pageUrl })
