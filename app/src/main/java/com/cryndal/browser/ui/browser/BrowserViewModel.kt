@@ -629,6 +629,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         restoreSessionOrOpenHome()
     }
 
+    // GitHub live updates (Actions status) break when the blocker or the
+    // injected shield/cosmetic/translate scripts touch the page or its
+    // polling requests, so GitHub domains bypass site controls entirely.
+    private fun isGitHubHost(host: String?): Boolean {
+        val h = host?.lowercase(Locale.US).orEmpty()
+        return h == "github.com" || h.endsWith(".github.com") ||
+            h.endsWith(".githubusercontent.com") || h.endsWith(".githubassets.com") ||
+            h == "githubassets.com"
+    }
+
     private fun cleanWebViewUserAgent(raw: String): String {
         return raw
             .replace("; wv)", ")")
@@ -665,7 +675,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     if (mediaKind == "stream" || mediaKind == "video" || mediaKind == "audio") {
                         return null
                     }
-                    if (prefs.getBoolean("adblock", true)) {
+                    if (prefs.getBoolean("adblock", true) && !isGitHubHost(uri.host)) {
                         val decision = AdBlock.evaluateRequest(
                             requestUrl = u,
                             requestHost = uri.host,
@@ -1091,7 +1101,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val accept = request?.requestHeaders?.get("Accept")
                 ?: request?.requestHeaders?.get("accept")
             val onInternalPage = isHomeUrl(tab.url) || !isRealPage(tab.url) || u.startsWith("file:///android_asset/")
-            val decision = if (prefs.getBoolean("adblock", true) && !isMain && !onInternalPage) {
+            val pageHost = try { Uri.parse(tab.url).host } catch (_: Exception) { null }
+            val decision = if (prefs.getBoolean("adblock", true) && !isMain && !onInternalPage && !isGitHubHost(uri.host) && !isGitHubHost(pageHost)) {
                 AdBlock.evaluateRequest(
                     requestUrl = u,
                     requestHost = uri.host,
@@ -1787,6 +1798,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (view == null || !prefs.getBoolean("js", true)) return
         val u = view.url ?: return
         if (!isRealPage(u)) return
+        if (isGitHubHost(try { Uri.parse(u).host } catch (_: Exception) { null })) return
         val js = readAsset("translate.js") ?: return
         val auto = prefs.getBoolean("autotranslate", false)
         val tl = prefs.getString("translang", Lang.defaultTranslateCode()) ?: Lang.defaultTranslateCode()
@@ -5078,6 +5090,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun injectCosmeticAndShield(view: WebView, url: String) {
         if (!prefs.getBoolean("adblock", true) || !isRealPage(url)) return
         val host = try { Uri.parse(url).host?.lowercase(Locale.US) } catch (_: Exception) { null } ?: return
+        if (isGitHubHost(host)) return
         if (AdBlock.isSiteAllowlisted(host)) return
 
         if (AdBlock.isCosmeticEnabled(prefs) && prefs.getBoolean("js", true)) {
