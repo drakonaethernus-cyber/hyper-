@@ -1854,6 +1854,15 @@ fun HistorySheet(
             )
             Spacer(modifier = Modifier.height(10.dp))
                         if (videos.isNotEmpty() && query.isBlank()) {
+              Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Transparent,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Column(modifier = Modifier.padding(12.dp)) {
                 Text("Vídeos assistidos", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(6.dp))
                 videos.take(10).forEach { rec ->
@@ -1872,9 +1881,11 @@ fun HistorySheet(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                }
+              }
+                Spacer(modifier = Modifier.height(10.dp))
             }
-if (filtered.isEmpty()) {
+            if (filtered.isEmpty()) {
                 Text(
                     text = Lang.t("ইতিহাস খালি।\nকোনো সাইটে গেলে সেটা এখানে জমা হবে।"),
                     style = MaterialTheme.typography.bodyMedium,
