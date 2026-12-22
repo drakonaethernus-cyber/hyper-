@@ -1,16 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Copyright © 2026 Cryndal Software
-  This Source Code Form is subject to the terms of the Mozilla Public License,
-  v. 2.0. If a copy of the MPL was not distributed with this file, You can
-  obtain one at https://mozilla.org/MPL/2.0/.
-
-  The MPL-2.0 also grants the rights of the GNU GPL, LGPL and AGPL licences
-  under its Secondary Licences terms. Distributed as is, without warranty.
-  Cryndal Software, the Cryndal name and the Cryndal logo are trademarks of
-  Cryndal Software.
--->
-
+<!-- Hyper: sincronizacao via backup automatico do Android (Google Drive).
+     Inclui historico, favoritos, configuracoes e perfil (cryndal_browser).
+     Senhas ficam de fora de proposito: o cofre e criptografado com chave
+     do aparelho (AndroidKeyStore), que nao transfere; senha sincroniza pelo
+     arquivo de backup criptografado com senha do usuario. -->
 <full-backup-content>
+    <include domain="sharedpref" path="cryndal_browser.xml" />
+    <include domain="file" path="avatar.png" />
     <exclude domain="sharedpref" path="cryndal_vault.xml" />
 </full-backup-content>
