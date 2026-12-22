@@ -641,6 +641,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             h == "githubassets.com"
     }
 
+    private fun isGitHubUrl(url: String?): Boolean =
+        isGitHubHost(try { Uri.parse(url.orEmpty()).host } catch (_: Exception) { null })
+
     private fun cleanWebViewUserAgent(raw: String): String {
         return raw
             .replace("; wv)", ")")
@@ -1039,7 +1042,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             s.isAlgorithmicDarkeningAllowed =
-                !onHome && themeHex.isDark && prefs.getBoolean("darkpages", true)
+                !onHome && !isGitHubUrl(targetUrl) && themeHex.isDark && prefs.getBoolean("darkpages", true)
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -1216,7 +1219,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             if (view != null && Build.VERSION.SDK_INT >= 33) {
                 view.settings.isAlgorithmicDarkeningAllowed =
-                    !isHomeUrl(u) && themeHex.isDark && prefs.getBoolean("darkpages", true)
+                    !isHomeUrl(u) && !isGitHubUrl(u) && themeHex.isDark && prefs.getBoolean("darkpages", true)
             }
             tab.url = u
             tab.isLoading = true
@@ -1266,7 +1269,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 if (isRealPage(u) && !tab.isIncognito) {
                     recordHistory(tab.title.ifBlank { prettyUrl(u) }, u)
                 }
-                if (!tab.isIncognito && prefs.getBoolean("js", true)) {
+                if (!tab.isIncognito && prefs.getBoolean("js", true) && !isGitHubUrl(u)) {
                     Autofill.injectSave(view)
                     if (tab.id == _activeTabId.value) {
                         checkAutofillOnPage(view, u)
@@ -1277,7 +1280,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 injectPlayer(view)
                 injectDark(view)
                 injectTranslate(view)
-                if (!tab.isIncognito) maybePreloadNext(view, u)
+                if (!tab.isIncognito && !isGitHubUrl(u)) maybePreloadNext(view, u)
                 if (prefs.getBoolean("js", true)) {
                 }
             }
@@ -1778,18 +1781,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun injectPlayer(view: WebView) {
+        if (isGitHubUrl(view.url)) return
         if (!prefs.getBoolean("js", true) || !prefs.getBoolean("video_player", true)) return
         val js = readAsset("player.js") ?: return
         view.evaluateJavascript("window.__bbPlayerDisabled=0;$js", null)
     }
 
     private fun injectNotify(view: WebView) {
+        if (isGitHubUrl(view.url)) return
         if (!prefs.getBoolean("js", true)) return
         val js = readAsset("notify.js") ?: return
         view.evaluateJavascript(js, null)
     }
 
     private fun injectDark(view: WebView) {
+        if (isGitHubUrl(view.url)) return
         if (!prefs.getBoolean("js", true)) return
         if (!_forceDark.value && !(themeHex.isDark && prefs.getBoolean("darkpages", true))) return
         val js = readAsset("dark.js") ?: return
