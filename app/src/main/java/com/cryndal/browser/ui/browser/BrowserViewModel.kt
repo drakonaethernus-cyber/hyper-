@@ -1432,6 +1432,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 injectCosmeticAndShield(view, u)
+                injectPageType(view)
                 injectNotify(view)
                 injectPlayer(view)
                 injectDark(view)
@@ -1947,6 +1948,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val js = readAsset("player.js") ?: return
         view.evaluateJavascript(VideoHunter.HOOK_JS, null)
         view.evaluateJavascript("window.__bbPlayerDisabled=0;$js", null)
+    }
+
+    private fun injectPageType(view: WebView) {
+        if (isGitHubUrl(view.url)) return
+        if (!prefs.getBoolean("js", true)) return
+        val js = readAsset("pagetype.js") ?: return
+        view.evaluateJavascript(js, null)
     }
 
     private fun injectNotify(view: WebView) {
