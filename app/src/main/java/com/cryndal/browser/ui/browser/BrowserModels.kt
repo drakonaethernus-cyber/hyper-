@@ -54,7 +54,9 @@ data class SavedSite(
 
 data class PageRecord(
     val title: String,
-    val url: String
+    val url: String,
+    val visits: Int = 1,
+    val lastAt: Long = 0L
 )
 
 data class SuggestItem(

@@ -994,7 +994,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 isIncognito = h.isIncognito,
                 isLoading = h.isLoading,
                 progress = h.progress,
-                canGoBack = h.webView?.canGoBack() ?: false,
+                canGoBack = (h.webView?.canGoBack() ?: false) ||
+                    h.openerTabId != null || !h.returnUrl.isNullOrEmpty() ||
+                    _history.value.any { it.url != h.url && isRealPage(it.url) },
                 canGoForward = h.webView?.canGoForward() ?: false,
                 blockedAds = h.blockedAds,
                 blockedPopups = h.blockedPopups,
@@ -2678,6 +2680,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             wv.loadUrl(origin)
             return true
         }
+        // Nunca prender o usuário: se a aba perdeu o passo anterior
+        // (redirecionamento substituiu a página), volta para a última
+        // página diferente registrada no histórico.
+        val previous = _history.value.firstOrNull { it.url != h.url && isRealPage(it.url) }
+        if (previous != null) {
+            wv.loadUrl(previous.url)
+            return true
+        }
         return false
     }
 
@@ -2873,7 +2883,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 if (out.size >= 8) break
             }
         }
-        for (h in _history.value) {
+        val rankedHistory = _history.value.sortedByDescending {
+            it.visits * 10 + if (System.currentTimeMillis() - it.lastAt < 86_400_000L) 5 else 0
+        }
+        for (h in rankedHistory) {
             if (h.title.lowercase(Locale.US).contains(lower) || h.url.lowercase(Locale.US).contains(lower)) {
                 if (out.none { it.target == h.url }) {
                     out.add(SuggestItem("history", h.title, prettyUrl(h.url), h.url))
@@ -2918,7 +2931,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val arr = JSONArray(prefs.getString(key, "[]") ?: "[]")
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                out.add(PageRecord(o.optString("t", ""), o.optString("u", "")))
+                out.add(PageRecord(o.optString("t", ""), o.optString("u", ""), o.optInt("v", 1), o.optLong("l", 0L)))
             }
         } catch (_: Exception) {
         }
@@ -2931,6 +2944,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             arr.put(JSONObject().apply {
                 put("t", it.title)
                 put("u", it.url)
+                put("v", it.visits)
+                put("l", it.lastAt)
             })
         }
         prefs.edit().putString(key, arr.toString()).apply()
@@ -3020,9 +3035,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun recordHistory(title: String, url: String) {
+        // Histórico inteligente: conta visitas, guarda quando foi a
+        // última e não registra host de anúncio/redirecionamento.
+        val host = try { Uri.parse(url).host } catch (_: Exception) { null }
+        if (!host.isNullOrEmpty() && AdBlock.isBlocked(host)) return
+        val old = _history.value.firstOrNull { it.url == url }
         val next = _history.value.filterNot { it.url == url }.toMutableList()
-        next.add(0, PageRecord(title, url))
-        val trimmed = next.take(150)
+        next.add(
+            0,
+            PageRecord(
+                title.ifBlank { old?.title ?: prettyUrl(url) },
+                url,
+                (old?.visits ?: 0) + 1,
+                System.currentTimeMillis()
+            )
+        )
+        val trimmed = next.take(300)
         _history.value = trimmed
         savePageList("history", trimmed)
     }
