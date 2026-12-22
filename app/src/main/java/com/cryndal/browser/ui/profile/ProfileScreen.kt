@@ -529,58 +529,6 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    prefs.edit().putString("profile.name", name.trim()).remove("profile_name").apply()
-                                    backupOptions = BackupOptions()
-                                    backupPass = ""
-                                    showCreateBackupDialog = true
-                                }
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                .testTag("profile_backup_item"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_backup),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = Lang.t("সব কিছু ব্যাকআপ নিন"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = Lang.t("কী কী ব্যাকআপ নেবেন তা বাছুন (সেটিংস, পাসওয়ার্ড, ট্যাব, লগইন)"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 70.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
                                 .clickable { openBackupLauncher.launch(arrayOf("*/*")) }
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                                 .testTag("profile_restore_item"),
