@@ -707,14 +707,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onStartupUpdateCheck() {
-        if (!prefs.getBoolean("auto_update_check", true)) return
-        if (!startupUpdateChecked || Updater.due(appCtx)) {
-            startupUpdateChecked = true
-            viewModelScope.launch {
-                delay(1200)
-                checkUpdates(manual = false)
-            }
-        }
+        // Hyper: upstream Cryndal update checker disabled. Updates come
+        // only from the Hyper repository, never from Cryndal releases.
+        startupUpdateChecked = true
+        _knownUpdate.value = null
+        _updatePrompt.value = null
     }
 
     fun refreshDefaultBrowserStatus(showResultToast: Boolean = false) {
@@ -743,13 +740,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val isDef = withContext(Dispatchers.IO) { BrowserRole.isDefault(appCtx) }
             _isDefaultBrowser.value = isDef
-            val suppressed = prefs.getBoolean("default_browser_prompt_suppress", false)
-            if (!isDef && !suppressed) {
-                delay(350L)
-                if (!_isDefaultBrowser.value) {
-                    _defaultBrowserPromptVisible.value = true
-                }
-            }
+            // Hyper: never nag on startup. Setting the default browser
+            // stays available only in Settings.
+            _defaultBrowserPromptVisible.value = false
         }
     }
 
@@ -6053,36 +6046,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     // ---- Updates & Network Check ----
 
     fun checkUpdates(manual: Boolean) {
-        updateCheckedAt = System.currentTimeMillis()
-        if (manual) _toastEvents.tryEmit(Lang.t("আপডেট খোঁজা হচ্ছে…"))
-        Updater.checkDetailed(appCtx, Updater.currentVersion(appCtx)) { res ->
-            if (res.failed) {
-                if (manual) _toastEvents.tryEmit(Lang.t("আপডেট চেক করা যায়নি"))
-                return@checkDetailed
-            }
-            val version = res.version
-            if (version == null) {
-                _knownUpdate.value = null
-                lastUpdateShown = null
-                if (manual) _toastEvents.tryEmit(Lang.t("আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন"))
-                return@checkDetailed
-            }
-            val data = UpdatePromptData(
-                version = version,
-                apkUrl = res.apkUrl,
-                notes = res.notes,
-                releaseUrl = res.releaseUrl
-            )
-            _knownUpdate.value = data
-            if (manual || version != lastUpdateShown) {
-                lastUpdateShown = version
-                _updatePrompt.value = data
-            }
-        }
+        // Hyper: upstream Cryndal update checker disabled.
+        _knownUpdate.value = null
+        _updatePrompt.value = null
+        lastUpdateShown = null
     }
 
     fun openUpdatePromptFromPill() {
-        _knownUpdate.value?.let { _updatePrompt.value = it }
+        _knownUpdate.value = null
+        _updatePrompt.value = null
     }
 
     fun runNetworkCheck() {

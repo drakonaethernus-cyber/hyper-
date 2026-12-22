@@ -1820,8 +1820,8 @@ fun AboutDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
-                    painter = painterResource(R.drawable.ic_launcher_art),
-                    contentDescription = "Cryndal Browser",
+                    painter = painterResource(R.drawable.hyper_launcher),
+                    contentDescription = "Hyper",
                     modifier = Modifier
                         .size(50.dp)
                         .clip(RoundedCornerShape(14.dp))
@@ -1829,12 +1829,12 @@ fun AboutDialog(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Cryndal Browser",
+                        text = "Hyper",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "by Cryndal Software · v${BuildConfig.VERSION_NAME}",
+                        text = "v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.primary,
                         fontWeight = FontWeight.SemiBold
@@ -1877,30 +1877,12 @@ fun AboutDialog(
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
                 AboutLinkRow(
-                    iconRes = R.drawable.ic_public,
-                    title = Lang.t("মূল ওয়েবসাইট"),
-                    subtitle = "cryndal.xyz",
-                    onClick = { openExternal("https://cryndal.xyz") }
-                )
-                AboutLinkRow(
-                    iconRes = R.drawable.ic_info,
-                    title = Lang.t("প্রতিষ্ঠান"),
-                    subtitle = "github.com/cryndal-software",
-                    onClick = { openExternal("https://github.com/cryndal-software") }
-                )
-                AboutLinkRow(
                     iconRes = R.drawable.ic_code,
                     title = Lang.t("সোর্স কোড"),
-                    subtitle = "github.com/cryndal-software/cryndal-browser",
-                    onClick = { openExternal("https://github.com/cryndal-software/cryndal-browser") }
+                    subtitle = "github.com/drakonaethernus-cyber/hyper- (MPL-2.0)",
+                    onClick = { openExternal("https://github.com/drakonaethernus-cyber/hyper-") }
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                AboutLinkRow(
-                    iconRes = R.drawable.ic_refresh,
-                    title = Lang.t("আপডেট চেক"),
-                    subtitle = "GitHub Releases · v${BuildConfig.VERSION_NAME}",
-                    onClick = { onDismiss(); onCheckUpdates() }
-                )
                 AboutLinkRow(
                     iconRes = R.drawable.ic_shield,
                     title = Lang.t("নেটওয়ার্ক পরীক্ষা"),

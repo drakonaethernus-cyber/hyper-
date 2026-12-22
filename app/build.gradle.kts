@@ -33,26 +33,31 @@ val releaseStorePath = signingValue("CRYNDAL_STORE_FILE", "storeFile")
 // over the previous version.
 val hyperKeystoreFile = layout.buildDirectory.file("hyper/hyper-debug.keystore").get().asFile
 val hyperIconDir = layout.buildDirectory.dir("generated/hyperRes").get().asFile
+val hyperAssetsDir = layout.buildDirectory.dir("generated/hyperAssets").get().asFile
 
 val decodeHyperKeystore = tasks.register("decodeHyperKeystore") {
     val keystoreOut = hyperKeystoreFile
     val iconDirOut = hyperIconDir
+    val assetsDirOut = hyperAssetsDir
     val keystoreIn = file("hyper-debug.keystore.b64")
     val iconIn = file("hyper-launcher.webp.b64")
     inputs.file(keystoreIn)
     inputs.file(iconIn)
     outputs.file(keystoreOut)
     outputs.dir(iconDirOut)
+    outputs.dir(assetsDirOut)
     doLast {
         keystoreOut.parentFile.mkdirs()
         keystoreOut.writeBytes(Base64.getMimeDecoder().decode(keystoreIn.readText()))
         val drawableDir = File(iconDirOut, "drawable-nodpi").apply { mkdirs() }
-        File(drawableDir, "hyper_launcher.webp")
-            .writeBytes(Base64.getMimeDecoder().decode(iconIn.readText()))
+        val iconBytes = Base64.getMimeDecoder().decode(iconIn.readText())
+        File(drawableDir, "hyper_launcher.webp").writeBytes(iconBytes)
+        assetsDirOut.mkdirs()
+        File(assetsDirOut, "icon.webp").writeBytes(iconBytes)
     }
 }
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Resources") || name.startsWith("process") && name.endsWith("Resources") || name == "preBuild" || name.startsWith("validateSigning")) {
+    if (name.startsWith("merge") && name.endsWith("Resources") || name.startsWith("process") && name.endsWith("Resources") || name == "preBuild" || name.startsWith("merge") && name.endsWith("Assets") || name.startsWith("validateSigning")) {
         dependsOn(decodeHyperKeystore)
     }
 }
@@ -73,6 +78,11 @@ run {
     if (!iconFile.exists() || !iconFile.readBytes().contentEquals(iconBytes)) {
         iconFile.writeBytes(iconBytes)
     }
+    hyperAssetsDir.mkdirs()
+    val assetIconFile = File(hyperAssetsDir, "icon.webp")
+    if (!assetIconFile.exists() || !assetIconFile.readBytes().contentEquals(iconBytes)) {
+        assetIconFile.writeBytes(iconBytes)
+    }
 }
 
 android {
@@ -82,6 +92,7 @@ android {
     sourceSets {
         getByName("main") {
             res.srcDir(hyperIconDir)
+            assets.srcDir(hyperAssetsDir)
         }
     }
 
@@ -89,8 +100,8 @@ android {
         applicationId = "com.hyper.browser"
         minSdk = 21
         targetSdk = 36
-        versionCode = 160702
-        versionName = "2.0.0"
+        versionCode = 160703
+        versionName = "2.0.1"
         resourceConfigurations += listOf("en", "bn", "pt")
     }
 

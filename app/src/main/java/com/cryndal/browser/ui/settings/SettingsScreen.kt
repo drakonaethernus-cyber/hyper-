@@ -444,34 +444,6 @@ fun SettingsScreen(
                         )
                         SectionDivider()
                         SettingsRow(
-                            iconRes = R.drawable.ic_public,
-                            title = Lang.t("ডিফল্ট ব্রাউজার"),
-                            subtitle = if (isDefaultBrowser) Lang.t("সেট আছে") else Lang.t("সেট করুন"),
-                            tag = "settings_default_browser_row",
-                            trailingChevron = !isDefaultBrowser,
-                            onClick = {
-                                if (isDefaultBrowser) {
-                                    Toast.makeText(
-                                        context,
-                                        Lang.t("ক্রিন্ডাল ব্রাউজার এখনই ডিফল্ট ব্রাউজার"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    val i = BrowserRole.requestIntent(context)
-                                    if (i != null) {
-                                        roleLauncher.launch(i)
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            Lang.t("এই ফোনে সেটিংস খোলা যায়নি"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            }
-                        )
-                        SectionDivider()
-                        SettingsRow(
                             iconRes = R.drawable.ic_download,
                             title = Lang.t("ডাউনলোড ম্যানেজার"),
                             subtitle = when (dlMgr) {
@@ -663,32 +635,6 @@ fun SettingsScreen(
                         )
                         SectionDivider()
                         SettingsRow(
-                            iconRes = R.drawable.ic_public,
-                            title = Lang.t("ব্রাউজার ইঞ্জিন / WebView"),
-                            subtitle = (if (browserEngine == WebEngine.ENGINE_CUSTOM_TAB) "Chrome Custom Tab" else "Cryndal WebView") +
-                                " · $webViewProvider",
-                            tag = "settings_browser_engine_row",
-                            trailingChevron = true,
-                            onClick = { showEngineDialog = true }
-                        )
-                    }
-                }
-
-                item(key = "sec_backup") {
-                    SettingsSection("${Lang.t("ব্যাকআপ")} & ${Lang.t("ডেটা")}") {
-                        SettingsRow(
-                            iconRes = R.drawable.ic_backup,
-                            title = Lang.t("সব কিছু ব্যাকআপ নিন"),
-                            subtitle = Lang.t("কী কী ব্যাকআপ নেবেন তা বাছুন (সেটিংস, পাসওয়ার্ড, ট্যাব, লগইন)"),
-                            tag = "settings_backup_all_row",
-                            onClick = {
-                                backupOptions = BackupOptions()
-                                backupPass = ""
-                                showCreateBackupDialog = true
-                            }
-                        )
-                        SectionDivider()
-                        SettingsRow(
                             iconRes = R.drawable.ic_restore,
                             title = Lang.t("ব্যাকআপ ফিরিয়ে আনুন"),
                             subtitle = Lang.t("নতুন ফোনে সব ডেটা, সেটিংস ও সাইট লগইনসহ ফিরিয়ে আনুন"),
@@ -782,7 +728,7 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Image(
-                                    painter = painterResource(R.drawable.ic_launcher_art),
+                                    painter = painterResource(R.drawable.hyper_launcher),
                                     contentDescription = stringResource(R.string.app_full_name),
                                     modifier = Modifier
                                         .size(54.dp)
@@ -791,12 +737,12 @@ fun SettingsScreen(
                                 Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Cryndal Browser",
+                                        text = "Hyper",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "by Cryndal Software · v${BuildConfig.VERSION_NAME}",
+                                        text = "v${BuildConfig.VERSION_NAME}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = cs.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -811,77 +757,13 @@ fun SettingsScreen(
                             }
                         }
                         SectionDivider()
-                        SettingsSwitchRow(
-                            iconRes = R.drawable.ic_refresh,
-                            title = Lang.t("অটো আপডেট চেক"),
-                            subtitle = Lang.t("অ্যাপ খুললেই ব্যাকগ্রাউন্ডে নতুন ভার্সন খোঁজে"),
-                            checked = autoUpdateCheck,
-                            tag = "settings_auto_update_switch",
-                            onCheckedChange = {
-                                autoUpdateCheck = it
-                                prefs.edit().putBoolean("auto_update_check", it).apply()
-                                onSettingsChanged()
-                            }
-                        )
-                        SectionDivider()
-                        SettingsRow(
-                            iconRes = R.drawable.ic_refresh,
-                            title = Lang.t("আপডেট চেক"),
-                            subtitle = "GitHub Releases · v${BuildConfig.VERSION_NAME}",
-                            tag = "settings_check_updates_row",
-                            trailingChevron = true,
-                            onClick = {
-                                Toast.makeText(context, Lang.t("আপডেট খোঁজা হচ্ছে…"), Toast.LENGTH_SHORT).show()
-                                Updater.checkDetailed(context, Updater.currentVersion(context)) { res ->
-                                    when {
-                                        res.failed -> Toast.makeText(
-                                            context,
-                                            Lang.t("আপডেট চেক করা যায়নি"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        res.version == null -> Toast.makeText(
-                                            context,
-                                            Lang.t("আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        else -> {
-                                            pendingUpdatePrompt = UpdatePromptData(
-                                                version = res.version,
-                                                apkUrl = res.apkUrl,
-                                                notes = res.notes,
-                                                releaseUrl = res.releaseUrl
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                        SectionDivider()
-                        SettingsRow(
-                            iconRes = R.drawable.ic_public,
-                            title = Lang.t("মূল ওয়েবসাইট"),
-                            subtitle = "cryndal.xyz",
-                            tag = "settings_website_row",
-                            trailingChevron = true,
-                            onClick = { openExternal("https://cryndal.xyz") }
-                        )
-                        SectionDivider()
-                        SettingsRow(
-                            iconRes = R.drawable.ic_info,
-                            title = Lang.t("প্রতিষ্ঠান"),
-                            subtitle = "github.com/cryndal-software",
-                            tag = "settings_org_row",
-                            trailingChevron = true,
-                            onClick = { openExternal("https://github.com/cryndal-software") }
-                        )
-                        SectionDivider()
                         SettingsRow(
                             iconRes = R.drawable.ic_code,
                             title = Lang.t("সোর্স কোড"),
-                            subtitle = "github.com/cryndal-software/cryndal-browser (MPL-2.0)",
+                            subtitle = "github.com/drakonaethernus-cyber/hyper- (MPL-2.0)",
                             tag = "settings_source_code_row",
                             trailingChevron = true,
-                            onClick = { openExternal("https://github.com/cryndal-software/cryndal-browser") }
+                            onClick = { openExternal("https://github.com/drakonaethernus-cyber/hyper-") }
                         )
                         SectionDivider()
                         SettingsRow(
@@ -901,7 +783,7 @@ fun SettingsScreen(
                                     val urls = arrayOf(
                                         "https://www.google.com/",
                                         "https://www.github.com/",
-                                        "https://cryndal.xyz/"
+                                        "https://github.com/"
                                     )
                                     val sb = StringBuilder(head)
                                     for (u in urls) {
@@ -933,27 +815,6 @@ fun SettingsScreen(
         }
     }
 
-    pendingUpdatePrompt?.let { up ->
-        UpdateAvailableDialog(
-            data = up,
-            onDownload = { data ->
-                pendingUpdatePrompt = null
-                if (data.apkUrl != null) {
-                    Downloader.start(
-                        context = context,
-                        url = data.apkUrl,
-                        ua = null,
-                        contentDisposition = null,
-                        mime = "application/vnd.android.package-archive",
-                        len = 0L
-                    )
-                } else {
-                    openExternal(data.releaseUrl.ifEmpty { Updater.RELEASES })
-                }
-            },
-            onDismiss = { pendingUpdatePrompt = null }
-        )
-    }
 
     if (showThemeDialog) {
         val options = listOf(
@@ -1749,12 +1610,12 @@ fun SettingsScreen(
                             "?"
                         }
                         val note = bugReportNote.trim().ifEmpty { "(No description provided)" }
-                        val subject = "Cryndal Browser v${BuildConfig.VERSION_NAME} Bug Report"
+                        val subject = "Hyper v${BuildConfig.VERSION_NAME} Bug Report"
                         val body = buildString {
                             appendLine(note)
                             appendLine()
                             appendLine("--- Diagnostics ---")
-                            appendLine("App: Cryndal Browser v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                            appendLine("App: Hyper v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
                             appendLine("WebView: $wvVer")
