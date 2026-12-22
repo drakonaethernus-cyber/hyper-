@@ -5590,71 +5590,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     list.add(MediaCandidate(n.url, k, prettyUrl(n.url), ""))
                 }
             }
-            // Página de lista: sem vídeo ainda, mas episódios resolviveis
-            // aparecem na aba Vídeo para atravessar as camadas ao tocar.
-            wv.evaluateJavascript(VideoHunter.EPISODE_JS) { epValue ->
-                val episodes = parseEpisodeLinks(epValue)
-                val hasVideo = list.any {
-                    val k = MediaFinder.normalizeKind(it.kind, it.url)
-                    k == "video" || k == "stream"
-                }
-                if (episodes.size >= 3) {
-                    for (ep in episodes) {
-                        if (seen.add(ep.url)) list.add(ep)
-                    }
-                    VideoHunter.noteLayer(liveUrl, "lista com ${episodes.size} episódios resolviveis")
-                } else if (!hasVideo && isRealPage(liveUrl) && looksLikeEpisodePage(liveUrl, wv.title)) {
-                    // Página do episódio específico: ele mesmo é resolvível,
-                    // mesmo sem lista de 3+ links e antes do play manual.
-                    if (seen.add(liveUrl)) {
-                        list.add(
-                            0,
-                            MediaCandidate(
-                                liveUrl,
-                                "episode",
-                                wv.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Episódio atual",
-                                "",
-                                source = "episodio-atual"
-                            )
-                        )
-                    }
-                    VideoHunter.noteLayer(liveUrl, "página do episódio resolvível")
-                }
-                _mediaPicker.value = list
-            }
+            _mediaPicker.value = list
         }
-    }
-
-    private fun looksLikeEpisodePage(url: String, title: String?): Boolean {
-        val hay = (url + " " + title.orEmpty()).lowercase(Locale.US)
-        return Regex("(episodio|episódio|episode|capitulo|capítulo)[^0-9]{0,4}\\d|/ep[-_/]?\\d|[-_/]ep\\d")
-            .containsMatchIn(hay)
-    }
-
-    private fun parseEpisodeLinks(value: String?): List<MediaCandidate> {
-        val out = mutableListOf<MediaCandidate>()
-        try {
-            val text = value?.trim().orEmpty()
-            if (text.isEmpty() || text == "null") return out
-            val first = JSONTokener(text).nextValue()
-            val json = if (first is String) first else text
-            val arr = JSONArray(json)
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val u = o.optString("u", "")
-                if (!u.startsWith("http")) continue
-                val n = o.optInt("n", 0)
-                val t = o.optString("t", "").trim()
-                val label = when {
-                    t.isNotEmpty() && t.length <= 40 -> t
-                    n > 0 -> "Episódio $n"
-                    else -> prettyUrl(u)
-                }
-                out.add(MediaCandidate(u, "episode", label, "", source = "episodio"))
-            }
-        } catch (_: Exception) {
-        }
-        return out.distinctBy { it.url }
     }
 
     fun playMediaCandidate(item: MediaCandidate) {
@@ -5750,7 +5687,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             var iframeHops = 0
             var lastIframeTarget: String? = null
             var lastHopAt = System.currentTimeMillis()
-            var navigatedEpisode = false
             try {
                 val active = activeWebView()
                 hidden = WebView(appCtx).apply {
@@ -5825,21 +5761,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         it.kind == "stream" || it.score >= 380 || elapsed > 5_000L
                     }
                     if (found != null) break
-                    // Lista de episódios: entra no primeiro episódio sozinho.
-                    if (!navigatedEpisode && elapsed > 2_500L) {
-                        navigatedEpisode = true
-                        hidden.evaluateJavascript(VideoHunter.EPISODE_JS) { epValue ->
-                            val episodes = parseEpisodeLinks(epValue)
-                            val first = episodes.firstOrNull()
-                            if (episodes.size >= 3 && first != null &&
-                                VideoHunter.candidates(pageUrl, startedAt).isEmpty()
-                            ) {
-                                VideoHunter.noteLayer(pageUrl, "lista -> episódio")
-                                deadline = System.currentTimeMillis() + 25_000L
-                                hidden.loadUrl(first.url)
-                            }
-                        }
-                    }
                     // Servidor em quadro interno de outra origem: abre esse
                     // documento como página do resolvedor e clica o play lá.
                     // Player costuma vir aninhado: pagina -> quadro do
