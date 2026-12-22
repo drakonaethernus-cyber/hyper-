@@ -66,8 +66,14 @@
       if (seen[full]) continue;
       seen[full] = true;
       var name = clean(a.getAttribute("title") || a.textContent);
-      var img = imgSrc(a.querySelector("img"));
-      out.push({ name: name, href: full, img: img });
+      var m = href.match(/episodio[-_/]?(\d+)|episode[-_/]?(\d+)|\/ep[-_/]?(\d+)/);
+      var num = m ? (m[1] || m[2] || m[3]) : "";
+      var sm = href.match(/(\d+)a?-temporada|temporada[-_/]?(\d+)|season[-_/]?(\d+)/);
+      var season = sm ? (sm[1] || sm[2] || sm[3]) : "";
+      if (!name || /^assistir$/i.test(name) || name.length < 3) {
+        name = num ? "Episódio " + num : "Episódio";
+      }
+      out.push({ name: name, href: full, img: "", num: num, season: season });
     }
     return out;
   }
@@ -83,13 +89,24 @@
     var title = clean((document.querySelector("h1") || {}).textContent || document.title);
     var root = document.createElement("div");
     root.id = "__hyper_overlay";
-    var cardsHtml = items.map(function (it) {
+    var cardsHtml;
+    if (kind === "lista") {
+      cardsHtml = '<div class="list">' + items.map(function (it, idx) {
+        var label = it.season
+          ? "T" + it.season + " · " + it.name
+          : it.name;
+        return '<a class="row" href="' + esc(it.href) + '">' +
+          '<span class="play">▶</span><span class="rnm">' + esc(label) + "</span></a>";
+      }).join("") + "</div>";
+    } else {
+    cardsHtml = items.map(function (it) {
       var pic = it.img
         ? '<img loading="lazy" src="' + esc(it.img) + '" alt="">'
         : '<div class="ph">▶</div>';
       return '<a class="card" href="' + esc(it.href) + '">' + pic +
         '<span class="nm">' + esc(it.name) + "</span></a>";
     }).join("");
+    }
     root.innerHTML =
       "<style>" +
       "#__hyper_overlay{position:fixed;inset:0;z-index:2147483646;overflow-y:auto;" +
@@ -105,12 +122,19 @@
       "#__hyper_overlay .card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:11px;display:block;background:#2a1212}" +
       "#__hyper_overlay .ph{width:100%;aspect-ratio:2/3;border-radius:11px;background:#2a1212;" +
       "display:flex;align-items:center;justify-content:center;font-size:26px;color:#ff6b6b}" +
+      "#__hyper_overlay .list{display:flex;flex-direction:column;gap:8px}" +
+      "#__hyper_overlay .row{display:flex;align-items:center;gap:12px;text-decoration:none;color:#f5e9e9;" +
+      "background:#1c0d0d;border:1px solid rgba(255,120,120,.16);border-radius:14px;padding:13px 14px}" +
+      "#__hyper_overlay .row:active{transform:scale(.99)}" +
+      "#__hyper_overlay .play{width:34px;height:34px;flex:none;border-radius:50%;background:#3a1414;" +
+      "color:#ff6b6b;display:flex;align-items:center;justify-content:center;font-size:13px}" +
+      "#__hyper_overlay .rnm{font-size:15px;font-weight:600;line-height:1.3}" +
       "#__hyper_overlay .nm{font-size:12.5px;font-weight:600;line-height:1.3;" +
       "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}" +
       "</style>" +
       '<div class="top"><div class="ttl">' + esc(title) + "</div>" +
       '<button class="close" id="__hyper_close">Ver site original</button></div>' +
-      '<div class="grid">' + cardsHtml + "</div>";
+      (kind === "lista" ? cardsHtml : '<div class="grid">' + cardsHtml + "</div>");
     document.body.appendChild(root);
     document.getElementById("__hyper_close").onclick = function () { root.remove(); };
   }
@@ -122,9 +146,14 @@
       else if (kind === "lista") build(kind, episodeLinks());
     } catch (e) { }
   }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { setTimeout(run, 700); });
-  } else {
-    setTimeout(run, 700);
+  var tries = 0;
+  function attempt() {
+    if (document.getElementById("__hyper_overlay")) return;
+    run();
+    if (!document.getElementById("__hyper_overlay") && tries++ < 12) {
+      setTimeout(attempt, 250);
+    }
   }
+  attempt();
+  document.addEventListener("DOMContentLoaded", attempt);
 })();
