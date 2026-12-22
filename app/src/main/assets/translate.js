@@ -36,6 +36,7 @@
   var SKIP = {
     SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1, KBD: 1, SAMP: 1,
     TEXTAREA: 1, INPUT: 1, SELECT: 1, OPTION: 1, IFRAME: 1, CANVAS: 1,
+    TEMPLATE: 1, HEAD: 1, TITLE: 1,
     SVG: 1, VIDEO: 1, AUDIO: 1
   };
 
@@ -195,14 +196,28 @@
     if (SKIP[p.nodeName.toUpperCase()]) return true;
     if (p.isContentEditable) return true;
     if (p.getAttribute && p.getAttribute('data-bb-no')) return true;
-    if (p.closest && p.closest('[translate="no"],[data-bb-no]')) return true;
+    if (p.closest && p.closest('[translate="no"],[data-bb-no],[hidden],[aria-hidden="true"]')) return true;
     return false;
+  }
+
+  var visCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function visibleText(node) {
+    var p = node.parentNode;
+    if (!p || p.nodeType !== 1) return false;
+    if (visCache && visCache.has(p)) return visCache.get(p);
+    var ok = false;
+    try {
+      var r = p.getClientRects();
+      ok = !!(r && r.length && (r[0].width > 0 || r[0].height > 0));
+    } catch (e) { ok = true; }
+    if (visCache) visCache.set(p, ok);
+    return ok;
   }
 
   function collect(root, out) {
     if (!root || out.length >= MAX_NODES_RUN) return out;
     if (root.nodeType === 3) {
-      if (!root.__bbSeen && !skipped(root) && usable(root)) {
+      if (!root.__bbSeen && !skipped(root) && usable(root) && visibleText(root)) {
         root.__bbSeen = 1;
         out.push(root);
       }
@@ -213,7 +228,7 @@
     var n = walk.nextNode();
     while (n && out.length < MAX_NODES_RUN && scanned < 12000) {
       scanned += 1;
-      if (!n.__bbSeen && !skipped(n) && usable(n)) {
+      if (!n.__bbSeen && !skipped(n) && usable(n) && visibleText(n)) {
         n.__bbSeen = 1;
         out.push(n);
       }
@@ -349,6 +364,7 @@
 
   function run(root) {
     var myGen = gen;
+    if (typeof WeakMap !== 'undefined') visCache = new WeakMap();
     var nodes = [];
     if (root && root.length !== undefined && root.nodeType === undefined) {
       for (var r = 0; r < root.length && nodes.length < MAX_NODES_RUN; r++) collect(root[r], nodes);
@@ -395,8 +411,8 @@
       translating = false;
       translated = done > 0;
       if (translated) {
-        showPill('✓ Traduzido para ' + TNAME, 'Original', untranslate, false);
-        pillTimer = setTimeout(function () { hidePill(0); }, 2200);
+        showPill('Traduziu para ' + TNAME, 'Desfazer', untranslate, false);
+        pillTimer = setTimeout(function () { hidePill(0); }, 4500);
         watchChanges();
       } else {
         showPill('Não foi possível traduzir. Verifique a conexão.', 'Tentar de novo', function () {
