@@ -47,7 +47,11 @@ object VideoHunter {
             // sem vazar a URL inteira com token.
             val host = u.substringAfter("://").substringBefore('/').take(40)
             val ext = u.substringBefore('?').substringAfterLast('.', "").take(5)
-            noteLayer(pageUrl, "recusado $source: $host .$ext")
+            // Só registra recusa de mídia: imagem/css/fonte é ruído e
+            // empurrava as camadas importantes para fora do diagnóstico.
+            if (ext in setOf("m3u8", "mpd", "mp4", "webm", "mkv", "ts", "m4s", "vtt", "srt")) {
+                noteLayer(pageUrl, "recusado $source: $host .$ext")
+            }
             return null
         }
         val kind = MediaFinder.classifyUrl(u) ?: return null
@@ -193,7 +197,7 @@ object VideoHunter {
    if(/(servidor|server)[^0-9]{0,3}0?1\b/.test(t))return 120;
    if(/legendado|dublado/.test(t))return 95;
    if(/assistir agora|assistir|reproduzir|watch now/.test(t))return 85;
-   if(/(vjs-big-play|jw-icon-display|plyr__control--overlaid|big-play|play-button|btn-play|player-play)/.test(t))return 80;
+   if(/(ytp-large-play|vjs-big-play|jw-icon-display|plyr__control--overlaid|big-play|play-button|btn-play|player-play)/.test(t))return 100;
    if(/servidor|server/.test(t))return 65;
    if(/^\s*play\s*$/.test((el.textContent||'').toLowerCase()))return 55;
    return 0;}
@@ -201,7 +205,7 @@ object VideoHunter {
    var els=[].slice.call(doc.querySelectorAll('button,a,[role=button],[class*=server],[class*=servidor],[id*=server],[id*=servidor],[class*=play]'));
    els=els.filter(function(el){return visible(el)&&score(el)>=55&&!(el.dataset&&el.dataset.hyperClicked);});
    els.sort(function(a,b){return score(b)-score(a);});
-   for(var i=0;i<els.length&&i<2;i++){try{if(els[i].dataset)els[i].dataset.hyperClicked='1';els[i].click();}catch(e){}}
+   for(var i=0;i<els.length&&i<3;i++){try{if(els[i].dataset)els[i].dataset.hyperClicked='1';els[i].click();}catch(e){}}
    doc.querySelectorAll('video').forEach(function(v){try{v.muted=true;v.playsInline=true;var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});
    doc.querySelectorAll('iframe').forEach(function(f){try{if(f.contentDocument)act(f.contentDocument);}catch(e){}});
  }catch(e){}}
