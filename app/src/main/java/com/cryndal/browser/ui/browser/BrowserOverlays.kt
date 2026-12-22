@@ -1994,19 +1994,24 @@ fun DownloadsSheet(
                     Text(
                         text = "${selectedKeys.size} selecionado(s)",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
-                    Row {
-                        TextButton(onClick = {
-                            selectedKeys = records.map { recKey(it) }.toSet()
-                        }) { Text("Todos") }
+                    Row(horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = { selectedKeys = records.map { recKey(it) }.toSet() },
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) { Text("Todos", maxLines = 1, softWrap = false) }
                         TextButton(
                             onClick = { if (selectedKeys.isNotEmpty()) pendingBulkDelete = true },
-                            enabled = selectedKeys.isNotEmpty()
-                        ) { Text("Excluir") }
-                        TextButton(onClick = { selecting = false; selectedKeys = emptySet() }) {
-                            Text("Cancelar")
-                        }
+                            enabled = selectedKeys.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) { Text("Excluir", maxLines = 1, softWrap = false) }
+                        TextButton(
+                            onClick = { selecting = false; selectedKeys = emptySet() },
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) { Text("Cancelar", maxLines = 1, softWrap = false) }
                     }
                 }
             }
