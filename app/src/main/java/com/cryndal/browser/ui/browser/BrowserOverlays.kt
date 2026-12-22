@@ -1732,7 +1732,6 @@ fun BookmarksSheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var showVideos by remember { mutableStateOf(false) }
     val filtered = remember(items, query) {
         val q = query.trim().lowercase(Locale.US)
         if (q.isEmpty()) items else items.filter {
@@ -1815,6 +1814,7 @@ fun HistorySheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var showVideos by remember { mutableStateOf(false) }
     val filtered = remember(items, query) {
         val q = query.trim().lowercase(Locale.US)
         if (q.isEmpty()) items else items.filter {
