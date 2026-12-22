@@ -128,6 +128,6 @@ object CrashLog {
         out = out.replace(Regex("(?i)(token|cookie|senha|password|authorization)\\s*[:=]\\s*\\S+"), "$1=[removido]")
         out = out.replace(Regex("/storage/\\S+"), "[caminho removido]")
         out = out.replace(Regex("/data/\\S+"), "[caminho removido]")
-        return out.take(300)
+        return out.take(2000)
     }
 }

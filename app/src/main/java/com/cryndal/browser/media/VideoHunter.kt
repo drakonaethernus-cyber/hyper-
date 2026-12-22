@@ -30,7 +30,7 @@ object VideoHunter {
         synchronized(list) {
             val clean = layer.take(120)
             if (clean !in list) list += clean
-            while (list.size > 24) list.removeAt(0)
+            while (list.size > 40) list.removeAt(0)
         }
     }
 
