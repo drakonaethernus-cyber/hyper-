@@ -234,5 +234,4 @@ object VideoHunter {
   return JSON.stringify(out.slice(0,2000));
  }catch(e){return '[]';}
 })();"""
-})();"""
 }
