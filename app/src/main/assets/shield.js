@@ -121,6 +121,43 @@
     }, true);
   } catch (e) {}
 
+  // Fake warning / interstitial drawn inside the page: only fixed,
+  // near-fullscreen, very high z-index boxes with scare or prize text,
+  // never anything holding a video, form or password field.
+  try {
+    var scareText = /(v[ií]rus detectado|celular (foi )?infectado|dispositivo infectado|voc[eê] ganhou|ganhou um|permita (as )?notifica|ative as notifica|your (device|phone) is infected|virus detected|you (have )?won|claim your prize|allow notifications|enable notifications)/i;
+    var sweepFakeWarnings = function () {
+      var nodes = document.querySelectorAll('div,section,aside');
+      var removed = false;
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!el || el.id === 'hyper-cosmetic') continue;
+        if (el.querySelector && el.querySelector('video,form,input[type="password"],input[type="email"]')) continue;
+        var text = (el.innerText || '').slice(0, 600);
+        if (!scareText.test(text)) continue;
+        var style = null;
+        try { style = window.getComputedStyle(el); } catch (e) {}
+        if (!style || style.position !== 'fixed') continue;
+        var z = parseInt(style.zIndex || '0', 10);
+        var rect = el.getBoundingClientRect();
+        var big = rect.width >= window.innerWidth * 0.7 && rect.height >= window.innerHeight * 0.4;
+        if (big && z >= 999) {
+          el.style.setProperty('display', 'none', 'important');
+          removed = true;
+        }
+      }
+      if (removed) {
+        try {
+          document.documentElement.style.removeProperty('overflow');
+          if (document.body) document.body.style.removeProperty('overflow');
+        } catch (e) {}
+      }
+    };
+    sweepFakeWarnings();
+    setTimeout(sweepFakeWarnings, 1200);
+    setTimeout(sweepFakeWarnings, 3500);
+  } catch (e) {}
+
   // Neutralize common popunder/anti-adblock window property traps safely
   try {
     if (!('__cryndalAdblockNoop' in window)) {

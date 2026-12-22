@@ -1480,6 +1480,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             result: JsResult?
         ): Boolean {
             if (result == null) return false
+            val nowAlert = System.currentTimeMillis()
+            if (prefs.getBoolean("adblock", true) &&
+                AdBlock.popupPolicy(prefs) != AdBlock.POPUP_ALLOW &&
+                nowAlert - tab.lastJsAlertAtMs in 1..8000L
+            ) {
+                result.cancel()
+                return true
+            }
+            tab.lastJsAlertAtMs = nowAlert
             _jsDialogPrompt.value?.let {
                 it.jsResult?.cancel()
                 it.jsPromptResult?.cancel()
@@ -6560,6 +6569,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val current = webNotifPermissionFor(origin, tab.id, tab.isIncognito)
                 if (current == "granted" || current == "denied") {
                     deliverWebNotifPermissionJs(tab.id, reqId, current)
+                    return@launch
+                }
+                // Notification spam right after the page opens, or with
+                // pop-ups set to block, is denied quietly without a prompt.
+                // Not saved: the user can still enable it per site.
+                val pageHost = try { Uri.parse(pageUrl).host } catch (_: Exception) { null }
+                val sinceCommit = System.currentTimeMillis() - tab.pageCommittedAtMs
+                if (prefs.getBoolean("adblock", true) &&
+                    (AdBlock.popupPolicy(prefs) == AdBlock.POPUP_BLOCK ||
+                        AdBlock.isPopupBlockedForSite(pageHost) ||
+                        (tab.pageCommittedAtMs > 0L && sinceCommit in 0..4000L))
+                ) {
+                    deliverWebNotifPermissionJs(tab.id, reqId, "denied")
                     return@launch
                 }
                 val host = try { Uri.parse(pageUrl).host.orEmpty() } catch (_: Exception) { origin }

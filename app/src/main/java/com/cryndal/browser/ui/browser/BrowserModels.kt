@@ -312,7 +312,8 @@ data class TabHolder(
     var redirectHopCount: Int = 0,
     var redirectBaseDomain: String = "",
     var lastApprovedRedirectDomain: String = "",
-    var pageCommittedAtMs: Long = 0L
+    var pageCommittedAtMs: Long = 0L,
+    var lastJsAlertAtMs: Long = 0L
 )
 
 enum class BrowserToolId {
