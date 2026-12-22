@@ -5986,9 +5986,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun scanNextEpisode(view: WebView, pageUrl: String) {
         val m = Regex("""episodio[-_/]?(\d+)""", RegexOption.IGNORE_CASE).find(pageUrl) ?: return
         val cur = m.groupValues[1].toIntOrNull() ?: return
-        val js = """(function(){var cur=$cur;var as=document.querySelectorAll('a[href]');
+        val season = Regex("""(\d+)a-temporada""", RegexOption.IGNORE_CASE)
+            .find(pageUrl)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        val js = """(function(){var cur=$cur;var season=$season;var as=document.querySelectorAll('a[href]');
           for(var i=0;i<as.length;i++){var h=as[i].href;var mm=h.match(/episodio[-_/]?(\d+)/i);
-          var tx=(as[i].textContent||'');var mt=tx.match(/episodio\s*(\d+)/i);if((mm && parseInt(mm[1],10)===cur+1)||(mt && parseInt(mt[1],10)===cur+1 && /episodio/i.test(h))) return h;} return '';})()"""
+          var tx=(as[i].textContent||'');var mt=tx.match(/episodio\s*(\d+)/i);var ms=h.match(/(\d+)a-temporada/i);var okSeason=(season<0||!ms||parseInt(ms[1],10)===season);if(okSeason && ((mm && parseInt(mm[1],10)===cur+1)||(mt && parseInt(mt[1],10)===cur+1 && /episodio/i.test(h)))) return h;} return '';})()"""
         try {
             view.evaluateJavascript(js) { raw ->
                 val href = raw?.trim()?.removeSurrounding("\"")?.replace("\\/", "/").orEmpty()

@@ -1865,7 +1865,7 @@ fun HistorySheet(
                 Column(modifier = Modifier.padding(12.dp)) {
                 Text("Vídeos assistidos", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(6.dp))
-                videos.take(10).forEach { rec ->
+                videos.take(3).forEach { rec ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
