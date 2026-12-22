@@ -308,8 +308,8 @@ class PlayerActivity : ComponentActivity() {
 
         val prefs = PrefsStore.prefs(this)
         Lang.init(this, prefs)
-        val themeMode = prefs.getString("theme", ThemeMode.SYSTEM) ?: ThemeMode.SYSTEM
-        val materialYou = prefs.getBoolean("materialyou", true)
+        val themeMode = prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK
+        val materialYou = prefs.getBoolean("materialyou", false)
         val savedDecoder = prefs.getString("player_decoder_mode", DecoderMode.AUTO.name)
         decoderMode = DecoderMode.entries.firstOrNull { it.name == savedDecoder } ?: DecoderMode.AUTO
         val savedRotation = prefs.getString("player_rotation_mode", RotationMode.AUTO.name)

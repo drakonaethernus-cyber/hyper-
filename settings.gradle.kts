@@ -35,5 +35,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Cryndal Browser"
+rootProject.name = "Hyper"
 include(":app")

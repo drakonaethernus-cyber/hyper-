@@ -55,7 +55,7 @@ object Lang {
     private var appContext: Context? = null
 
     @Volatile
-    private var currentCode: String = "en"
+    private var currentCode: String = "pt"
 
     @Volatile
     private var en: Boolean = true
@@ -66,7 +66,7 @@ object Lang {
     private val _isEnFlow = MutableStateFlow(true)
     val isEnFlow: StateFlow<Boolean> = _isEnFlow.asStateFlow()
 
-    private val _langFlow = MutableStateFlow("en")
+    private val _langFlow = MutableStateFlow("pt")
     val langFlow: StateFlow<String> = _langFlow.asStateFlow()
 
     private val EN = hashMapOf(
@@ -900,8 +900,8 @@ object Lang {
     }
 
     fun init(p: SharedPreferences?) {
-        val raw = p?.getString("lang", "en")?.trim()?.lowercase(Locale.US) ?: "en"
-        val resolved = if (supportedByCode.containsKey(raw)) raw else "en"
+        val raw = p?.getString("lang", "pt")?.trim()?.lowercase(Locale.US) ?: "pt"
+        val resolved = if (supportedByCode.containsKey(raw)) raw else "pt"
         currentCode = resolved
         en = resolved != "bn"
         activeMap = if (resolved == "en" || resolved == "bn") {

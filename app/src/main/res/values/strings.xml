@@ -7,27 +7,27 @@
   file, You can obtain one at https://mozilla.org/MPL/2.0/.
 -->
 <resources>
-    <string name="app_name">Cryndal Browser</string>
-    <string name="app_full_name">Cryndal Browser</string>
-    <string name="cd_back">Back</string>
-    <string name="cd_forward">Forward</string>
-    <string name="cd_home">Home</string>
-    <string name="cd_ai">AI Assistant</string>
-    <string name="cd_tabs">Tabs</string>
+    <string name="app_name">Hyper</string>
+    <string name="app_full_name">Hyper</string>
+    <string name="cd_back">Voltar</string>
+    <string name="cd_forward">Avançar</string>
+    <string name="cd_home">Página inicial</string>
+    <string name="cd_ai">Assistente de IA</string>
+    <string name="cd_tabs">Abas</string>
     <string name="cd_menu">Menu</string>
-    <string name="cd_reload">Reload</string>
-    <string name="cd_stop">Stop loading</string>
-    <string name="cd_security">Site security</string>
-    <string name="cd_private_badge">Private tab</string>
-    <string name="cd_close">Close</string>
-    <string name="cd_clear">Clear</string>
-    <string name="cd_avatar">Profile photo</string>
-    <string name="cd_play_pause">Play or pause</string>
-    <string name="cd_rewind">Rewind 10 seconds</string>
-    <string name="cd_fast_forward">Forward 10 seconds</string>
-    <string name="cd_aspect">Aspect ratio</string>
-    <string name="cd_mute">Mute or unmute</string>
-    <string name="cd_audio_track">Audio track</string>
-    <string name="cd_speed">Playback speed</string>
-    <string name="cd_decoder">Decoder mode</string>
+    <string name="cd_reload">Recarregar</string>
+    <string name="cd_stop">Parar carregamento</string>
+    <string name="cd_security">Segurança do site</string>
+    <string name="cd_private_badge">Aba privada</string>
+    <string name="cd_close">Fechar</string>
+    <string name="cd_clear">Limpar</string>
+    <string name="cd_avatar">Foto de perfil</string>
+    <string name="cd_play_pause">Reproduzir ou pausar</string>
+    <string name="cd_rewind">Voltar 10 segundos</string>
+    <string name="cd_fast_forward">Avançar 10 segundos</string>
+    <string name="cd_aspect">Proporção da tela</string>
+    <string name="cd_mute">Silenciar ou ativar som</string>
+    <string name="cd_audio_track">Faixa de áudio</string>
+    <string name="cd_speed">Velocidade de reprodução</string>
+    <string name="cd_decoder">Modo do decodificador</string>
 </resources>

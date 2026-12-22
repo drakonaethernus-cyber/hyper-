@@ -415,10 +415,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private var ttsIndex = 0
     private var pendingTtsSpeak = false
 
-    private val _themeMode = MutableStateFlow(prefs.getString("theme", ThemeMode.SYSTEM) ?: ThemeMode.SYSTEM)
+    private val _themeMode = MutableStateFlow(prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK)
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
-    private val _materialYou = MutableStateFlow(prefs.getBoolean("materialyou", true))
+    private val _materialYou = MutableStateFlow(prefs.getBoolean("materialyou", false))
     val materialYou: StateFlow<Boolean> = _materialYou.asStateFlow()
 
     private val _profileVersion = MutableStateFlow(0)
@@ -762,9 +762,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun onSettingsUpdated() {
         Lang.init(appCtx, prefs)
-        _themeMode.value = prefs.getString("theme", ThemeMode.SYSTEM) ?: ThemeMode.SYSTEM
+        _themeMode.value = prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK
         _forceDark.value = _themeMode.value == ThemeMode.FORCE
-        _materialYou.value = prefs.getBoolean("materialyou", true)
+        _materialYou.value = prefs.getBoolean("materialyou", false)
         _adBlockEnabled.value = prefs.getBoolean("adblock", true)
         _jsEnabled.value = prefs.getBoolean("js", true)
         _imagesEnabled.value = prefs.getBoolean("images", true)

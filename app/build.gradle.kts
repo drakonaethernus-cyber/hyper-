@@ -30,12 +30,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.cryndal.browser"
+        applicationId = "com.hyper.browser"
         minSdk = 21
         targetSdk = 36
-        versionCode = 321
-        versionName = "3.2.1"
-        resourceConfigurations += listOf("en", "bn")
+        versionCode = 160702
+        versionName = "2.0.0"
+        resourceConfigurations += listOf("en", "bn", "pt")
     }
 
     signingConfigs {

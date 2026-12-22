@@ -136,8 +136,8 @@ fun SettingsScreen(
     val isEn by Lang.isEnFlow.collectAsState()
     val langCode by Lang.langFlow.collectAsState()
 
-    var themeMode by remember { mutableStateOf(prefs.getString("theme", ThemeMode.SYSTEM) ?: ThemeMode.SYSTEM) }
-    var materialYou by remember { mutableStateOf(prefs.getBoolean("materialyou", true)) }
+    var themeMode by remember { mutableStateOf(prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK) }
+    var materialYou by remember { mutableStateOf(prefs.getBoolean("materialyou", false)) }
     var darkPages by remember { mutableStateOf(prefs.getBoolean("darkpages", true)) }
     val scope = rememberCoroutineScope()
     var hideBarsMode by remember {
