@@ -225,6 +225,7 @@
   }
 
   function themePlayer() {
+    showSite();
     if (document.getElementById("__hyper_player_theme")) return;
     var title = clean((document.querySelector("h1") || {}).textContent || document.title);
     var bar = document.createElement("div");
