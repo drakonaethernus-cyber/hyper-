@@ -5747,7 +5747,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         hunterJob = viewModelScope.launch(Dispatchers.Main) {
             var hidden: WebView? = null
             var iframeDocUrl: String? = null
-            var navigatedIframe = false
+            var iframeHops = 0
+            var lastIframeTarget: String? = null
+            var lastHopAt = startedAt
             var navigatedEpisode = false
             try {
                 val active = activeWebView()
@@ -5840,12 +5842,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                     // Servidor em quadro interno de outra origem: abre esse
                     // documento como página do resolvedor e clica o play lá.
+                    // Player costuma vir aninhado: pagina -> quadro do
+                    // servidor -> quadro do player (ex.: embed). Atravessa
+                    // ate 3 camadas, uma a cada 5s sem candidato.
                     val iframeTarget = iframeDocUrl
-                    if (!navigatedIframe && elapsed > 6_000L && iframeTarget != null &&
+                    if (iframeHops < 3 && iframeTarget != null &&
+                        iframeTarget != lastIframeTarget &&
+                        System.currentTimeMillis() - lastHopAt > 5_000L &&
                         VideoHunter.candidates(pageUrl, startedAt).isEmpty()
                     ) {
-                        navigatedIframe = true
-                        VideoHunter.noteLayer(pageUrl, "quadro do servidor -> player")
+                        iframeHops++
+                        lastIframeTarget = iframeTarget
+                        lastHopAt = System.currentTimeMillis()
+                        val host = iframeTarget.substringAfter("://")
+                            .substringBefore('/').take(40)
+                        VideoHunter.noteLayer(pageUrl, "quadro $iframeHops -> $host")
                         deadline = System.currentTimeMillis() + 25_000L
                         hidden.loadUrl(iframeTarget)
                     }
