@@ -29,6 +29,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -262,7 +265,19 @@ fun MediaPickerSheet(
         }
     }
     val photos = remember(items) {
-        items.filter { MediaFinder.normalizeKind(it.kind, it.url) == "photo" }
+        val raw = items.filter { MediaFinder.normalizeKind(it.kind, it.url) == "photo" }
+        val seenStems = mutableSetOf<String>()
+        val main = mutableListOf<MediaCandidate>()
+        val demoted = mutableListOf<MediaCandidate>()
+        for (item in raw) {
+            val file = item.url.substringBefore('?').substringAfterLast('/').lowercase()
+            val stem = file.substringBeforeLast('.')
+            val isSiteArt = listOf("banner", "logo", "header", "avatar", "sprite", "favicon")
+                .any { it in file }
+            val isDuplicate = stem.isNotBlank() && !seenStems.add(stem)
+            if (isSiteArt || isDuplicate) demoted.add(item) else main.add(item)
+        }
+        main + demoted
     }
     val audios = remember(items) {
         items.filter { MediaFinder.normalizeKind(it.kind, it.url) == "audio" }
@@ -993,10 +1008,28 @@ private fun MediaPhotoPage(
                     .fillMaxSize()
                     .pointerInput(item.url, isCurrent) {
                         if (!isCurrent) return@pointerInput
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 5f)
-                            offset = if (scale <= 1f) Offset.Zero else offset + pan
-                            onZoomedChange(scale > 1.01f)
+                        awaitEachGesture {
+                            var pinch = false
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.size >= 2) pinch = true
+                                if (pinch || scale > 1.01f) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    if (zoom != 1f || pan != Offset.Zero) {
+                                        scale = (scale * zoom).coerceIn(1f, 5f)
+                                        offset = if (scale <= 1.01f) Offset.Zero else offset + pan
+                                        onZoomedChange(scale > 1.01f)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (scale <= 1.01f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                                onZoomedChange(false)
+                            }
                         }
                     }
                     .graphicsLayer(
