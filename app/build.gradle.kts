@@ -31,19 +31,27 @@ val releaseStorePath = signingValue("CRYNDAL_STORE_FILE", "storeFile")
 // decoded at build time. Never change the keystore: updates must install
 // over the previous version.
 val hyperKeystoreFile = layout.buildDirectory.file("hyper/hyper-debug.keystore").get().asFile
+val hyperIconDir = layout.buildDirectory.dir("generated/hyperRes").get().asFile
 
 val decodeHyperKeystore = tasks.register("decodeHyperKeystore") {
     val keystoreOut = hyperKeystoreFile
+    val iconDirOut = hyperIconDir
     val keystoreIn = file("hyper-debug.keystore.b64")
+    val iconIn = file("hyper-launcher.webp.b64")
     inputs.file(keystoreIn)
+    inputs.file(iconIn)
     outputs.file(keystoreOut)
+    outputs.dir(iconDirOut)
     doLast {
         keystoreOut.parentFile.mkdirs()
         keystoreOut.writeBytes(Base64.getMimeDecoder().decode(keystoreIn.readText()))
+        val drawableDir = java.io.File(iconDirOut, "drawable-nodpi").apply { mkdirs() }
+        java.io.File(drawableDir, "hyper_launcher.webp")
+            .writeBytes(Base64.getMimeDecoder().decode(iconIn.readText()))
     }
 }
 tasks.configureEach {
-    if (name == "preBuild" || name.startsWith("validateSigning")) {
+    if (name.startsWith("merge") && name.endsWith("Resources") || name.startsWith("process") && name.endsWith("Resources") || name == "preBuild" || name.startsWith("validateSigning")) {
         dependsOn(decodeHyperKeystore)
     }
 }
@@ -57,11 +65,24 @@ run {
     if (!hyperKeystoreFile.exists() || !hyperKeystoreFile.readBytes().contentEquals(keystoreBytes)) {
         hyperKeystoreFile.writeBytes(keystoreBytes)
     }
+    val drawableDir = java.io.File(hyperIconDir, "drawable-nodpi").apply { mkdirs() }
+    val iconFile = java.io.File(drawableDir, "hyper_launcher.webp")
+    val iconBytes = Base64.getMimeDecoder()
+        .decode(file("hyper-launcher.webp.b64").readText())
+    if (!iconFile.exists() || !iconFile.readBytes().contentEquals(iconBytes)) {
+        iconFile.writeBytes(iconBytes)
+    }
 }
 
 android {
     namespace = "com.cryndal.browser"
     compileSdk = 36
+
+    sourceSets {
+        getByName("main") {
+            res.srcDir(hyperIconDir)
+        }
+    }
 
     defaultConfig {
         applicationId = "com.hyper.browser"
