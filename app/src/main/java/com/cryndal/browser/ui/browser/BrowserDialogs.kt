@@ -1731,17 +1731,13 @@ fun DownloadConfirmDialog(
 ) {
     val context = LocalContext.current
     var folder by remember(data) { mutableStateOf(DownloadFolder.normalize(data.folder)) }
-    var chosenLabel by remember(data) {
-        mutableStateOf(
-            if (DownloadFolder.isTree(data.folder)) DownloadFolder.label(context, data.folder) else null
-        )
-    }
+    var favorites by remember(data) { mutableStateOf(DownloadFolder.favorites(context)) }
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
             folder = DownloadFolder.remember(context, uri)
-            chosenLabel = DownloadFolder.label(context, folder)
+            favorites = DownloadFolder.favorites(context)
         }
     }
     val origin = remember(data.url) {
@@ -1763,16 +1759,26 @@ fun DownloadConfirmDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("Pasta de destino", style = MaterialTheme.typography.labelLarge)
-                if (DownloadFolder.hasChosen(folder)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = true, onClick = {})
-                        Spacer(Modifier.width(8.dp))
-                        Text(chosenLabel ?: DownloadFolder.label(context, folder))
+                if (favorites.isNotEmpty()) {
+                    favorites.forEach { favorite ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    folder = DownloadFolder.rememberValue(context, favorite.folder)
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = folder == favorite.folder,
+                                onClick = {
+                                    folder = DownloadFolder.rememberValue(context, favorite.folder)
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(favorite.label)
+                        }
                     }
                 } else {
                     Text(

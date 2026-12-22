@@ -14,6 +14,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.PrefsStore
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Pasta de download escolhida no gerenciador de arquivos do sistema
@@ -24,6 +26,10 @@ import com.cryndal.browser.core.PrefsStore
 object DownloadFolder {
     private const val PREFIX = "tree:"
     const val KEY_LABEL = "download_folder_label"
+    private const val KEY_FAVORITES = "download_folder_favorites"
+    private const val MAX_FAVORITES = 3
+
+    data class Favorite(val folder: String, val label: String)
 
     fun isTree(folder: String?): Boolean = folder?.startsWith(PREFIX) == true
 
@@ -61,10 +67,62 @@ object DownloadFolder {
     fun label(context: Context, folder: String?): String {
         val f = normalize(folder)
         if (f.isEmpty()) return "Nenhuma pasta escolhida"
-        return PrefsStore.prefs(context).getString(KEY_LABEL, null)
+        return favorites(context).firstOrNull { it.folder == f }?.label
             ?.takeIf { it.isNotBlank() }
             ?: treeName(context, decode(f))
             ?: "Pasta escolhida"
+    }
+
+    /** Favoritas em fila: máximo 3, a mais antiga sai quando entra outra. */
+    fun favorites(context: Context): List<Favorite> {
+        val prefs = PrefsStore.prefs(context.applicationContext)
+        val raw = prefs.getString(KEY_FAVORITES, null)
+        val parsed = mutableListOf<Favorite>()
+        if (!raw.isNullOrBlank()) {
+            try {
+                val array = JSONArray(raw)
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val folder = normalize(item.optString("folder"))
+                    if (folder.isNotEmpty() && parsed.none { it.folder == folder }) {
+                        parsed += Favorite(
+                            folder,
+                            item.optString("label").takeIf { it.isNotBlank() }
+                                ?: treeName(context, decode(folder))
+                                ?: "Pasta escolhida"
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                CrashLog.record(context.applicationContext, "download-favoritas-ler", e)
+            }
+        }
+        if (parsed.isEmpty()) {
+            val current = current(context)
+            if (current.isNotEmpty()) {
+                parsed += Favorite(
+                    current,
+                    prefs.getString(KEY_LABEL, null)?.takeIf { it.isNotBlank() }
+                        ?: treeName(context, decode(current))
+                        ?: "Pasta escolhida"
+                )
+            }
+        }
+        return parsed.takeLast(MAX_FAVORITES)
+    }
+
+    private fun saveFavorites(context: Context, favorites: List<Favorite>) {
+        val array = JSONArray()
+        favorites.takeLast(MAX_FAVORITES).forEach { favorite ->
+            array.put(
+                JSONObject()
+                    .put("folder", favorite.folder)
+                    .put("label", favorite.label)
+            )
+        }
+        PrefsStore.prefs(context.applicationContext).edit()
+            .putString(KEY_FAVORITES, array.toString())
+            .apply()
     }
 
     fun treeName(context: Context, treeUri: Uri?): String? {
@@ -91,7 +149,7 @@ object DownloadFolder {
         }
     }
 
-    /** Guarda somente a pasta escolhida; valor predefinido limpa a preferência. */
+    /** Última pasta usada vira preferência; favorita existente não muda de lugar na fila. */
     fun rememberValue(context: Context, folder: String): String {
         val value = normalize(folder)
         try {
@@ -100,6 +158,7 @@ object DownloadFolder {
                 edit.remove("download_folder").remove(KEY_LABEL)
             } else {
                 edit.putString("download_folder", value)
+                    .putString(KEY_LABEL, label(context, value))
             }
             edit.apply()
         } catch (e: Throwable) {
@@ -122,6 +181,12 @@ object DownloadFolder {
         val value = encode(treeUri)
         val name = treeName(appCtx, treeUri) ?: "Pasta escolhida"
         try {
+            val queue = favorites(appCtx).toMutableList()
+            if (queue.none { it.folder == value }) {
+                queue += Favorite(value, name)
+                while (queue.size > MAX_FAVORITES) queue.removeAt(0)
+                saveFavorites(appCtx, queue)
+            }
             PrefsStore.prefs(appCtx).edit()
                 .putString("download_folder", value)
                 .putString(KEY_LABEL, name)

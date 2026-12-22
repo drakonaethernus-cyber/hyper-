@@ -157,12 +157,14 @@ fun SettingsScreen(
     var dlMgr by remember { mutableStateOf(prefs.getString("dlmgr", "builtin") ?: "builtin") }
     var confirmDownload by remember { mutableStateOf(prefs.getBoolean("confirm_download", true)) }
     var downloadFolder by remember { mutableStateOf(DownloadFolder.normalize(prefs.getString("download_folder", null))) }
+    var downloadFavorites by remember { mutableStateOf(DownloadFolder.favorites(context)) }
     var showDownloadFolderDialog by remember { mutableStateOf(false) }
     val downloadFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
             downloadFolder = DownloadFolder.remember(context, uri)
+            downloadFavorites = DownloadFolder.favorites(context)
             showDownloadFolderDialog = false
             onSettingsChanged()
         }
@@ -1344,16 +1346,29 @@ fun SettingsScreen(
             title = { Text("Pasta padrão de downloads") },
             text = {
                 Column {
-                    if (DownloadFolder.hasChosen(downloadFolder)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(DownloadFolder.label(context, downloadFolder))
-                            Text("✓", color = cs.primary)
+                    if (downloadFavorites.isNotEmpty()) {
+                        downloadFavorites.forEach { favorite ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        downloadFolder = DownloadFolder.rememberValue(
+                                            context,
+                                            favorite.folder
+                                        )
+                                        showDownloadFolderDialog = false
+                                        onSettingsChanged()
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(favorite.label)
+                                if (downloadFolder == favorite.folder) {
+                                    Text("✓", color = cs.primary)
+                                }
+                            }
                         }
                     } else {
                         Text(
