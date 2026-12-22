@@ -37,7 +37,7 @@
     var kind = "";
     if (/episodio[-_/]?\d|episode[-_/]?\d|temporada[-_/]?\d.*episodio/.test(url)) kind = "player";
     else if (/\bepisodio\s*\d+\b/.test(h1) && hasPlayer) kind = "player";
-    else if (/-(1080p|720p|480p|leg|dublado|legendado)(_|$|\/|\.)/.test(url) && hasPlayer) kind = "player";
+    else if (/-(1080p|720p|480p|leg|dublado|legendado)(_|$|\/|\.)/.test(url)) kind = "player";
     else if (/\/assistir\/|\/watch\/|\/player\//.test(url)) kind = "player";
     else if (/lista-de-episodios|lista_de_episodios|\/anime\/|\/animes\/|\/serie\/|\/series\/|\/dorama\/|\/doramas\/|\/novela\/|\/desenho\//.test(url)) kind = "lista";
     else if (location.pathname === "/" || location.pathname === "") kind = "inicial";
@@ -319,10 +319,12 @@
     if (existing) existing.remove();
     run();
     var after = document.getElementById("__hyper_overlay");
-    if ((!after || !after.querySelector(".grid, .list")) && tries++ < 20) {
+    var themed = document.getElementById("__hyper_player_theme");
+    if (themed) return;
+    if ((!after || !after.querySelector(".grid, .list")) && tries++ < 30) {
       if (!after) skeleton();
       setTimeout(attempt, 200);
-    } else if (!after || !after.querySelector(".grid, .list")) {
+    } else if (!themed && (!after || !after.querySelector(".grid, .list"))) {
       // Nao montou: devolve o site, nunca deixa tela em branco.
       if (after) after.remove();
       showSite();
