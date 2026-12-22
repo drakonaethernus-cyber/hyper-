@@ -1763,6 +1763,27 @@ fun BookmarksSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(10.dp))
+            if (videos.isNotEmpty() && query.isBlank()) {
+                Text("Vídeos assistidos", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                videos.take(10).forEach { rec ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            .clickable { onOpenUrl(rec.url) }
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(rec.title.ifBlank { rec.url }, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                            Text(rec.url, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
             if (filtered.isEmpty()) {
                 Text(
                     text = Lang.t("এখনো কিছু নেই"),
@@ -1807,6 +1828,7 @@ fun BookmarksSheet(
 @Composable
 fun HistorySheet(
     items: List<PageRecord>,
+    videos: List<PageRecord> = emptyList(),
     onOpenUrl: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
     onClearAll: () -> Unit,

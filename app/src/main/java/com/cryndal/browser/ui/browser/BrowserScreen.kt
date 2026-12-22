@@ -1593,6 +1593,7 @@ fun BrowserScreen(
 
         BrowserOverlay.HISTORY -> HistorySheet(
             items = history,
+            videos = viewModel.watchHistory(),
             onOpenUrl = { u ->
                 viewModel.setOverlay(BrowserOverlay.NONE)
                 viewModel.go(u)

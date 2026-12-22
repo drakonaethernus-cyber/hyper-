@@ -3033,6 +3033,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         savePageList("bookmarks", cur)
     }
 
+    fun watchHistory(): List<PageRecord> {
+        val out = mutableListOf<PageRecord>()
+        try {
+            val arr = JSONArray(prefs.getString("watch_history", "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(PageRecord(o.optString("t", ""), o.optString("u", ""), 1, o.optLong("at", 0L)))
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
     fun removeBookmark(url: String) {
         val next = _bookmarks.value.filterNot { it.url == url }
         _bookmarks.value = next

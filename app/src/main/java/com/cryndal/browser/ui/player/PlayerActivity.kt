@@ -383,7 +383,21 @@ class PlayerActivity : ComponentActivity() {
                     .putString("watch_page_" + watchKey(), pageUrl)
                     .putLong("watch_at_" + watchKey(), System.currentTimeMillis())
                     .apply()
-            } else if (dur > 0L && pos >= dur - 60_000L) {
+            }
+            if (pageUrl.startsWith("http") && videoTitle.isNotBlank()) {
+                val arr = try { JSONArray(prefs.getString("watch_history", "[]")) } catch (_: Exception) { JSONArray() }
+                val out = JSONArray()
+                out.put(org.json.JSONObject().apply {
+                    put("t", videoTitle); put("u", pageUrl)
+                    put("at", System.currentTimeMillis())
+                })
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    if (o.optString("u") != pageUrl && out.length() < 50) out.put(o)
+                }
+                prefs.edit().putString("watch_history", out.toString()).apply()
+            }
+            if (dur > 0L && pos >= dur - 60_000L) {
                 prefs.edit().remove("watch_pos_" + watchKey()).apply()
             }
         } catch (_: Exception) {
