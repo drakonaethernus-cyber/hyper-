@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import java.io.File
 import java.util.Base64
 import java.util.Properties
 
@@ -45,8 +46,8 @@ val decodeHyperKeystore = tasks.register("decodeHyperKeystore") {
     doLast {
         keystoreOut.parentFile.mkdirs()
         keystoreOut.writeBytes(Base64.getMimeDecoder().decode(keystoreIn.readText()))
-        val drawableDir = java.io.File(iconDirOut, "drawable-nodpi").apply { mkdirs() }
-        java.io.File(drawableDir, "hyper_launcher.webp")
+        val drawableDir = File(iconDirOut, "drawable-nodpi").apply { mkdirs() }
+        File(drawableDir, "hyper_launcher.webp")
             .writeBytes(Base64.getMimeDecoder().decode(iconIn.readText()))
     }
 }
@@ -65,8 +66,8 @@ run {
     if (!hyperKeystoreFile.exists() || !hyperKeystoreFile.readBytes().contentEquals(keystoreBytes)) {
         hyperKeystoreFile.writeBytes(keystoreBytes)
     }
-    val drawableDir = java.io.File(hyperIconDir, "drawable-nodpi").apply { mkdirs() }
-    val iconFile = java.io.File(drawableDir, "hyper_launcher.webp")
+    val drawableDir = File(hyperIconDir, "drawable-nodpi").apply { mkdirs() }
+    val iconFile = File(drawableDir, "hyper_launcher.webp")
     val iconBytes = Base64.getMimeDecoder()
         .decode(file("hyper-launcher.webp.b64").readText())
     if (!iconFile.exists() || !iconFile.readBytes().contentEquals(iconBytes)) {
