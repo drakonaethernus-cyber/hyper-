@@ -208,10 +208,10 @@ data class ReadAloudState(
 )
 
 enum class UserAgentPreset(val id: String, val label: String, val ua: String?) {
-    MOBILE("mobile", "Android Mobile (Default)", null),
+    MOBILE("mobile", "Android celular (padrão)", null),
     DESKTOP(
         "desktop",
-        "Desktop Chrome (Linux)",
+        "Chrome para computador (Linux)",
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     ),
     TABLET(
@@ -224,13 +224,13 @@ enum class UserAgentPreset(val id: String, val label: String, val ua: String?) {
         "iPhone Safari",
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
     ),
-    CUSTOM("custom", "Custom User-Agent", null)
+    CUSTOM("custom", "Agente do usuário personalizado", null)
 }
 
 enum class OrientationMode(val id: String, val label: String, val androidOrientation: Int) {
-    AUTO("auto", "Auto-rotate", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED),
-    PORTRAIT("portrait", "Portrait", ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT),
-    LANDSCAPE("landscape", "Landscape", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+    AUTO("auto", "Girar automaticamente", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED),
+    PORTRAIT("portrait", "Vertical", ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT),
+    LANDSCAPE("landscape", "Horizontal", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
 }
 
 enum class HideBarsMode(val id: String) {
@@ -246,41 +246,41 @@ enum class HideBarsMode(val id: String) {
 
 enum class MenuActionId(val defaultTitle: String) {
     // Page 1
-    AI_ASSISTANT("AI"),
-    NIGHT_MODE("Night mode"),
-    BOOKMARKS("Bookmarks"),
-    HISTORY("History"),
+    AI_ASSISTANT("IA"),
+    NIGHT_MODE("Modo noturno"),
+    BOOKMARKS("Favoritos"),
+    HISTORY("Histórico"),
     DOWNLOADS("Downloads"),
-    INCOGNITO("Incognito mode"),
-    SHARE("Share"),
-    DESKTOP_SITE("Desktop site"),
-    EXTENSIONS("Extensions"),
-    SETTINGS("Settings"),
+    INCOGNITO("Modo anônimo"),
+    SHARE("Compartilhar"),
+    DESKTOP_SITE("Site para computador"),
+    EXTENSIONS("Extensões"),
+    SETTINGS("Configurações"),
 
     // Page 2
-    ADD_BOOKMARK("Add bookmark"),
-    FIND_IN_PAGE("Find in page"),
-    SAVE_PAGE("Save"),
-    SAVED_PAGES("Saved pages"),
-    TRANSLATE("Translate"),
-    VIEW_SOURCE("View source"),
-    FULLSCREEN("Full-screen"),
-    SHOW_IMAGES("Show images"),
-    RESOURCE_SNIFFER("Resource sniffer"),
-    USER_AGENT("User-agent"),
-    NETWORK_LOG("Network log"),
+    ADD_BOOKMARK("Adicionar favorito"),
+    FIND_IN_PAGE("Localizar na página"),
+    SAVE_PAGE("Salvar"),
+    SAVED_PAGES("Páginas salvas"),
+    TRANSLATE("Traduzir"),
+    VIEW_SOURCE("Ver código-fonte"),
+    FULLSCREEN("Tela cheia"),
+    SHOW_IMAGES("Mostrar imagens"),
+    RESOURCE_SNIFFER("Farejador de mídia"),
+    USER_AGENT("Agente do usuário"),
+    NETWORK_LOG("Registro de rede"),
 
     // Page 3
-    SCAN_QR("Scan QR code"),
-    ADD_TO_HOME("Add to home screen"),
-    READ_ALOUD("Read aloud"),
-    ORIENTATION("Orientation"),
-    AD_BLOCKING("Ad blocking"),
-    MARK_AS_AD("Mark as ad"),
-    TEXT_SIZE("Text size"),
-    CLEAR_DATA("Clear data"),
-    DEFAULT_BROWSER("Default browser"),
-    CUSTOMIZE_MENU("Customize menu")
+    SCAN_QR("Ler código QR"),
+    ADD_TO_HOME("Adicionar à tela inicial"),
+    READ_ALOUD("Ler em voz alta"),
+    ORIENTATION("Orientação"),
+    AD_BLOCKING("Bloqueio de anúncios"),
+    MARK_AS_AD("Marcar como anúncio"),
+    TEXT_SIZE("Tamanho do texto"),
+    CLEAR_DATA("Limpar dados"),
+    DEFAULT_BROWSER("Navegador padrão"),
+    CUSTOMIZE_MENU("Personalizar menu")
 }
 
 data class MenuConfigItem(

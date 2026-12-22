@@ -1994,7 +1994,7 @@ fun QrScannerDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("Scan QR code")
+                Text("Ler código QR")
             }
         },
         text = {
@@ -2051,7 +2051,7 @@ fun QrScannerDialog(
                 OutlinedTextField(
                     value = textInput,
                     onValueChange = { textInput = it },
-                    label = { Text("QR URL or text") },
+                    label = { Text("URL ou texto do QR") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2082,13 +2082,13 @@ fun AddToHomeChoiceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add to home screen") },
+        title = { Text("Adicionar à tela inicial") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SheetAction("Pin shortcut to phone home screen") {
+                SheetAction("Fixar atalho na tela inicial do celular") {
                     onPinToLauncher()
                 }
-                SheetAction("Pin to Hyper speed dial grid") {
+                SheetAction("Fixar na grade de atalhos do Hyper") {
                     onDismiss()
                     onAddToHyperGrid()
                 }
@@ -2112,7 +2112,7 @@ fun UserAgentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("User-agent") },
+        title = { Text("Agente do usuário") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -2137,7 +2137,7 @@ fun UserAgentDialog(
                     OutlinedTextField(
                         value = customText,
                         onValueChange = { customText = it },
-                        label = { Text("Custom User-Agent string") },
+                        label = { Text("Texto personalizado do agente do usuário") },
                         singleLine = false,
                         maxLines = 3,
                         modifier = Modifier
@@ -2169,7 +2169,7 @@ fun OrientationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Orientation") },
+        title = { Text("Orientação") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OrientationMode.entries.forEach { mode ->
@@ -2262,14 +2262,14 @@ fun ClearDataDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Clear data") },
+        title = { Text("Limpar dados") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ClearCheckRow("Browsing history", clearHistory) { clearHistory = it }
-                ClearCheckRow("Cookies & site cache", clearCookies) { clearCookies = it }
-                ClearCheckRow("Bookmarks", clearBookmarks) { clearBookmarks = it }
-                ClearCheckRow("Saved offline pages", clearSavedPages) { clearSavedPages = it }
-                ClearCheckRow("Custom ad filter rules", clearAdRules) { clearAdRules = it }
+                ClearCheckRow("Histórico de navegação", clearHistory) { clearHistory = it }
+                ClearCheckRow("Cookies e cache dos sites", clearCookies) { clearCookies = it }
+                ClearCheckRow("Favoritos", clearBookmarks) { clearBookmarks = it }
+                ClearCheckRow("Páginas offline salvas", clearSavedPages) { clearSavedPages = it }
+                ClearCheckRow("Regras personalizadas de filtro de anúncios", clearAdRules) { clearAdRules = it }
             }
         },
         confirmButton = {
@@ -2278,7 +2278,7 @@ fun ClearDataDialog(
                 enabled = anySelected,
                 modifier = Modifier.testTag("clear_data_confirm")
             ) {
-                Text("Clear")
+                Text("Limpar")
             }
         },
         dismissButton = {
@@ -2318,7 +2318,7 @@ fun CustomizeMenuDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Customize menu") },
+        title = { Text("Personalizar menu") },
         text = {
             LazyColumn(
                 modifier = Modifier
@@ -2359,7 +2359,7 @@ fun CustomizeMenuDialog(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_keyboard_arrow_up),
-                                    contentDescription = "Move up",
+                                    contentDescription = "Mover para cima",
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -2377,7 +2377,7 @@ fun CustomizeMenuDialog(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_keyboard_arrow_down),
-                                    contentDescription = "Move down",
+                                    contentDescription = "Mover para baixo",
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

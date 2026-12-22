@@ -1059,7 +1059,7 @@ fun BrowserScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = readAloud.title.ifBlank { "Read aloud" },
+                                text = readAloud.title.ifBlank { "Ler em voz alta" },
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1215,7 +1215,7 @@ fun BrowserScreen(
                                 }
                                 Spacer(Modifier.width(6.dp))
                                 Button(onClick = viewModel::confirmPendingAdRule) {
-                                    Text("Block")
+                                    Text("Bloquear")
                                 }
                             }
                         }
@@ -1234,13 +1234,13 @@ fun BrowserScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Tap any banner or element on the page to hide it",
+                                text = "Toque em um banner ou elemento da página para ocultá-lo",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onErrorContainer,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = viewModel::stopMarkAsAd) {
-                                Text("Done", color = cs.onErrorContainer)
+                                Text("Concluir", color = cs.onErrorContainer)
                             }
                         }
                     }

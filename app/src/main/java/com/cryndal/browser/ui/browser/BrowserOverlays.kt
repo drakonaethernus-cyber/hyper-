@@ -968,7 +968,7 @@ fun MainMenuSheet(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_exit_power),
-                            contentDescription = "Exit browser",
+                            contentDescription = "Sair do navegador",
                             tint = cs.onErrorContainer,
                             modifier = Modifier.size(19.dp)
                         )
@@ -1139,19 +1139,19 @@ private fun ToolsHubContent(
             BrowserToolId.SCROLL_TOP,
             R.drawable.ic_keyboard_arrow_up,
             Lang.t("একদম উপরে যান"),
-            "Smooth scroll to top of page"
+            "Rolagem suave até o topo da página"
         ),
         ToolEntry(
             BrowserToolId.SCROLL_BOTTOM,
             R.drawable.ic_keyboard_arrow_down,
             Lang.t("একদম নিচে যান"),
-            "Smooth scroll to bottom of page"
+            "Rolagem suave até o fim da página"
         ),
         ToolEntry(
             BrowserToolId.REOPEN_TAB,
             R.drawable.ic_undo,
             Lang.t("বন্ধ ট্যাব ফিরিয়ে আনুন"),
-            "Restore your recently closed tab",
+            "Restaura a guia fechada recentemente",
             enabled = canReopenClosedTab
         ),
         ToolEntry(
@@ -1165,7 +1165,7 @@ private fun ToolsHubContent(
             BrowserToolId.CLEAR_SITE_COOKIES,
             R.drawable.ic_cookie,
             Lang.t("এই সাইটের কুকি মুছুন"),
-            "Clear cookies for current site only",
+            "Limpa os cookies só do site atual",
             enabled = isRealPage
         )
     )
@@ -2462,7 +2462,7 @@ fun ResourceSnifferSheet(
                                 }
                                 if (res.kind == "video" || res.kind == "audio") {
                                     IconButton(onClick = { onPlay(res) }) {
-                                        Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = "Play", modifier = Modifier.size(20.dp))
+                                        Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = "Reproduzir", modifier = Modifier.size(20.dp))
                                     }
                                 }
                                 IconButton(onClick = { onDownload(res) }) {
