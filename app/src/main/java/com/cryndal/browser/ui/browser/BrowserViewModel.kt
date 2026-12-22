@@ -1953,7 +1953,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun injectPageType(view: WebView) {
         if (isGitHubUrl(view.url)) return
         if (!prefs.getBoolean("js", true)) return
-        val js = readAsset("pagetype.js") ?: return
+        val js = readAsset("overlay.js") ?: return
         view.evaluateJavascript(js, null)
     }
 

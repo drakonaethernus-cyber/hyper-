@@ -1,0 +1,130 @@
+// Hyper: sobrescrita visual etapa 2.
+// Inicial/listagem: grade de capas do proprio site no visual do Hyper.
+// Lista de episodios: episodios organizados em grade limpa.
+// Player: nao mexe. Botao fechar volta ao site original.
+(function () {
+  if (window.__hyperOverlay) return;
+  window.__hyperOverlay = true;
+
+  function norm(s) {
+    return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  function clean(s) { return (s || "").replace(/\s+/g, " ").trim(); }
+
+  function detect() {
+    var url = norm(location.pathname + location.search);
+    var h1 = norm((document.querySelector("h1") || {}).textContent || "");
+    var hasPlayer = !!document.querySelector(
+      "video, iframe[src*='embed'], iframe[src*='player'], iframe[src*='video']"
+    );
+    var epLinks = episodeLinks().length;
+    if (/episodio[-_/]?\d|episode[-_/]?\d|temporada[-_/]?\d.*episodio/.test(url)) return "player";
+    if (/\bepisodio\s*\d+\b/.test(h1) && hasPlayer) return "player";
+    if (/-(1080p|720p|480p|leg|dublado|legendado)(_|$|\/|\.)/.test(url) && hasPlayer) return "player";
+    if (/\/assistir\/|\/watch\/|\/player\//.test(url)) return "player";
+    if (/lista-de-episodios|lista_de_episodios|\/anime\/|\/serie\/|\/series\//.test(url)) return "lista";
+    if (epLinks >= 5 && !hasPlayer) return "lista";
+    if (location.pathname === "/" || location.pathname === "") return "inicial";
+    if (/search|busca|browse|categoria|genero|filmes|series|animes/.test(url)) return "inicial";
+    return "";
+  }
+
+  function imgSrc(img) {
+    if (!img) return "";
+    return img.getAttribute("data-src") || img.getAttribute("data-lazy-src") ||
+      img.currentSrc || img.src || "";
+  }
+
+  function cards() {
+    var out = [], seen = {};
+    var links = document.querySelectorAll("a[href]");
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      var href = a.href || "";
+      if (!href || href.indexOf("javascript:") === 0) continue;
+      var img = a.querySelector("img");
+      var src = imgSrc(img);
+      if (!src || /logo|banner|icon|avatar|sprite/i.test(src)) continue;
+      var name = clean(a.getAttribute("title") || (img && img.alt) || a.textContent);
+      if (!name || name.length < 2) continue;
+      var key = href.split("#")[0];
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push({ name: name, href: href, img: src });
+    }
+    return out;
+  }
+
+  function episodeLinks() {
+    var out = [], seen = {};
+    var links = document.querySelectorAll("a[href]");
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      var href = norm(a.getAttribute("href") || "");
+      if (!/episodio[-_/]?\d|episode[-_/]?\d|\/ep[-_/]?\d/.test(href)) continue;
+      var full = a.href;
+      if (seen[full]) continue;
+      seen[full] = true;
+      var name = clean(a.getAttribute("title") || a.textContent);
+      var img = imgSrc(a.querySelector("img"));
+      out.push({ name: name, href: full, img: img });
+    }
+    return out;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function build(kind, items) {
+    if (!items.length) return;
+    var title = clean((document.querySelector("h1") || {}).textContent || document.title);
+    var root = document.createElement("div");
+    root.id = "__hyper_overlay";
+    var cardsHtml = items.map(function (it) {
+      var pic = it.img
+        ? '<img loading="lazy" src="' + esc(it.img) + '" alt="">'
+        : '<div class="ph">▶</div>';
+      return '<a class="card" href="' + esc(it.href) + '">' + pic +
+        '<span class="nm">' + esc(it.name) + "</span></a>";
+    }).join("");
+    root.innerHTML =
+      "<style>" +
+      "#__hyper_overlay{position:fixed;inset:0;z-index:2147483646;overflow-y:auto;" +
+      "background:#0d0505;color:#f5e9e9;font-family:system-ui,sans-serif;padding:18px 14px 90px}" +
+      "#__hyper_overlay .top{display:flex;align-items:center;gap:10px;margin-bottom:14px}" +
+      "#__hyper_overlay .ttl{flex:1;font-size:19px;font-weight:700;line-height:1.25}" +
+      "#__hyper_overlay .close{background:#2a1212;color:#ffb3b3;border:1px solid rgba(255,80,80,.45);" +
+      "border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600}" +
+      "#__hyper_overlay .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}" +
+      "#__hyper_overlay .card{display:flex;flex-direction:column;gap:7px;text-decoration:none;color:#f5e9e9;" +
+      "background:#1c0d0d;border:1px solid rgba(255,120,120,.16);border-radius:16px;padding:8px}" +
+      "#__hyper_overlay .card:active{transform:scale(.97)}" +
+      "#__hyper_overlay .card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:11px;display:block;background:#2a1212}" +
+      "#__hyper_overlay .ph{width:100%;aspect-ratio:2/3;border-radius:11px;background:#2a1212;" +
+      "display:flex;align-items:center;justify-content:center;font-size:26px;color:#ff6b6b}" +
+      "#__hyper_overlay .nm{font-size:12.5px;font-weight:600;line-height:1.3;" +
+      "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}" +
+      "</style>" +
+      '<div class="top"><div class="ttl">' + esc(title) + "</div>" +
+      '<button class="close" id="__hyper_close">Ver site original</button></div>' +
+      '<div class="grid">' + cardsHtml + "</div>";
+    document.body.appendChild(root);
+    document.getElementById("__hyper_close").onclick = function () { root.remove(); };
+  }
+
+  function run() {
+    try {
+      var kind = detect();
+      if (kind === "inicial") build(kind, cards());
+      else if (kind === "lista") build(kind, episodeLinks());
+    } catch (e) { }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { setTimeout(run, 700); });
+  } else {
+    setTimeout(run, 700);
+  }
+})();
