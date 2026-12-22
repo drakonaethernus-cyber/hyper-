@@ -599,8 +599,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _menuItems.value = loadMenuConfig()
         PrefsStore.refreshDownloads(appCtx)
         syncYouTubeTheme()
-        ExtensionsEngine.init(appCtx)
-        _activeExtensionsCount.value = ExtensionsEngine.activeCount(appCtx)
+        // Hyper: extensions/userscripts disabled by user choice.
+        _activeExtensionsCount.value = 0
 
         viewModelScope.launch(Dispatchers.IO) {
             AdBlock.init(appCtx)
@@ -902,9 +902,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             addJavascriptInterface(BlobDownloadBridge(), "BBBlob")
             addJavascriptInterface(NotifyBridge(h), "BBNotify")
             addJavascriptInterface(ShieldBridge(h), "BBShield")
-            ExtensionsEngine.attachBridge(this) { newUrl ->
-                openTab(newUrl, h.isIncognito)
-            }
             if (!h.isIncognito) {
                 addJavascriptInterface(CredsBridge(this), "BBCreds")
             }
@@ -932,9 +929,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             setDownloadListener { dlUrl, ua, cd, mime, len ->
                 if (!dlUrl.isNullOrEmpty()) {
-                    if (ExtensionsEngine.looksLikeUserScriptUrl(dlUrl)) {
-                        promptInstallUserScript(dlUrl)
-                    } else if (dlUrl.startsWith("data:", ignoreCase = true) || dlUrl.startsWith("blob:", ignoreCase = true)) {
+                    if (dlUrl.startsWith("data:", ignoreCase = true) || dlUrl.startsWith("blob:", ignoreCase = true)) {
                         handleBlobOrDataDownload(this, dlUrl, cd, mime)
                     } else {
                         askDownload(dlUrl, ua, cd, mime, len)
@@ -1057,10 +1052,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 u.startsWith("blob:") || u.startsWith("data:") || u == "about:blank"
             ) {
                 val isMain = request?.isForMainFrame == true
-                if (isMain && ExtensionsEngine.looksLikeUserScriptUrl(u)) {
-                    promptInstallUserScript(u)
-                    return true
-                }
                 if (isMain && isRealPage(u) && isRealPage(tab.url) && !isHomeUrl(tab.url) && shouldBlockTapRedirect(tab, u, uri.host)) {
                     return true
                 }
@@ -1208,7 +1199,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     if (isRealPage(url)) {
                         injectNotify(view)
                     }
-                    ExtensionsEngine.injectForPhase(appCtx, view, url, RunAtPhase.DOCUMENT_START)
                 }
             }
         }
@@ -1246,8 +1236,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 injectDark(view)
                 injectTranslate(view)
                 if (prefs.getBoolean("js", true)) {
-                    ExtensionsEngine.injectForPhase(appCtx, view, u, RunAtPhase.DOCUMENT_END)
-                    ExtensionsEngine.injectForPhase(appCtx, view, u, RunAtPhase.DOCUMENT_IDLE)
                 }
             }
             publishTabs()
@@ -4904,7 +4892,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun loadMenuConfig(): List<MenuConfigItem> {
-        val defaults = MenuActionId.entries.map { MenuConfigItem(it, true) }
+        val defaults = MenuActionId.entries.filter { it != MenuActionId.EXTENSIONS }.map { MenuConfigItem(it, true) }
         val rawV2 = prefs.getString("menu_config_v2", null)
         if (rawV2 != null) {
             return parseMenuConfig(rawV2, defaults)
@@ -4929,7 +4917,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val seen = HashSet<MenuActionId>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = MenuActionId.entries.firstOrNull { it.name == o.optString("id") } ?: continue
+                val id = MenuActionId.entries.firstOrNull { it.name == o.optString("id") && it != MenuActionId.EXTENSIONS } ?: continue
                 if (seen.add(id)) {
                     out.add(MenuConfigItem(id, o.optBoolean("v", true)))
                 }
@@ -5003,7 +4991,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val wv = activeWebView()
         val url = wv?.url.orEmpty()
         if (wv != null && isRealPage(url) && prefs.getBoolean("js", true)) {
-            ExtensionsEngine.injectForPhase(appCtx, wv, url, pending.parsed.runAt)
         }
     }
 

@@ -626,15 +626,6 @@ fun SettingsScreen(
                         )
                         SectionDivider()
                         SettingsRow(
-                            iconRes = R.drawable.ic_extension,
-                            title = Lang.t("এক্সটেনশন ও ইউজারস্ক্রিপ্ট"),
-                            subtitle = "$activeExtCount ${Lang.t("চালু")} · Tampermonkey / GreasyFork",
-                            tag = "settings_extensions_row",
-                            trailingChevron = true,
-                            onClick = onOpenExtensions
-                        )
-                        SectionDivider()
-                        SettingsRow(
                             iconRes = R.drawable.ic_restore,
                             title = Lang.t("ব্যাকআপ ফিরিয়ে আনুন"),
                             subtitle = Lang.t("নতুন ফোনে সব ডেটা, সেটিংস ও সাইট লগইনসহ ফিরিয়ে আনুন"),
