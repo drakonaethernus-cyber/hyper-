@@ -1306,7 +1306,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val u = url ?: return
-            if (view != null && isRealPage(u) && !isHomeUrl(u)) injectPageType(view)
             if (tab.openedWithoutGesture && isRealPage(u)) {
                 val targetHost = try { Uri.parse(u).host } catch (_: Exception) { null }
                 val popupDecision = if (prefs.getBoolean("adblock", true)) {
@@ -1396,7 +1395,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (view != null && url != null && !isHomeUrl(url)) {
                 tab.pageCommittedAtMs = System.currentTimeMillis()
                 injectCosmeticAndShield(view, url)
-                injectPageType(view)
                 injectPlayer(view)
                 if (prefs.getBoolean("js", true)) {
                     if (isRealPage(url)) {
@@ -1434,7 +1432,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 injectCosmeticAndShield(view, u)
-                injectPageType(view)
                 injectNotify(view)
                 injectPlayer(view)
                 injectDark(view)
@@ -1458,7 +1455,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (u == "about:blank") return
             val changed = u != tab.url
             tab.url = u
-            if (changed && view != null && isRealPage(u) && !isHomeUrl(u)) injectPageType(view)
             if (isRealPage(u) && !isDownloadUrl(u)) tab.lastGood = u
             if (isHomeUrl(u) && tab.id == _activeTabId.value) showBars()
             val t = view?.title
@@ -1951,13 +1947,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val js = readAsset("player.js") ?: return
         view.evaluateJavascript(VideoHunter.HOOK_JS, null)
         view.evaluateJavascript("window.__bbPlayerDisabled=0;$js", null)
-    }
-
-    private fun injectPageType(view: WebView) {
-        if (isGitHubUrl(view.url)) return
-        if (!prefs.getBoolean("js", true)) return
-        val js = readAsset("overlay.js") ?: return
-        view.evaluateJavascript(js, null)
     }
 
     private fun injectNotify(view: WebView) {
