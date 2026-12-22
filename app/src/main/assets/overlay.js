@@ -136,7 +136,7 @@
       '<button class="close" id="__hyper_close">Ver site original</button></div>' +
       (kind === "lista" ? cardsHtml : '<div class="grid">' + cardsHtml + "</div>");
     document.body.appendChild(root);
-    document.getElementById("__hyper_close").onclick = function () { root.remove(); };
+    document.getElementById("__hyper_close").onclick = function () { root.remove(); showSite(); };
   }
 
   function themePlayer() {
@@ -158,6 +158,7 @@
       '<button class="orig" id="__hyper_player_orig">Site original</button>';
     document.body.insertBefore(bar, document.body.firstChild);
     document.getElementById("__hyper_player_orig").onclick = function () {
+      showSite();
       bar.remove();
       var syn = document.getElementById("__hyper_synopsis");
       if (syn) syn.remove();
@@ -192,7 +193,23 @@
       else if (kind === "player") themePlayer();
     } catch (e) { }
   }
+  function hideSite() {
+    if (document.getElementById("__hyper_hide")) return;
+    var st = document.createElement("style");
+    st.id = "__hyper_hide";
+    st.textContent =
+      "body>*:not(#__hyper_overlay):not(#__hyper_player_theme):not(#__hyper_synopsis)" +
+      "{visibility:hidden!important}" +
+      "#__hyper_overlay,#__hyper_player_theme,#__hyper_synopsis{visibility:visible!important}";
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function showSite() {
+    var st = document.getElementById("__hyper_hide");
+    if (st) st.remove();
+  }
+
   function skeleton() {
+    hideSite();
     var kind = detect();
     if (kind !== "inicial" && kind !== "lista") return;
     if (document.getElementById("__hyper_overlay")) return;
@@ -208,6 +225,8 @@
   }
   var tries = 0;
   function attempt() {
+    var k = detect();
+    if (k === "inicial" || k === "lista") hideSite();
     skeleton();
     var existing = document.getElementById("__hyper_overlay");
     if (existing && existing.querySelector(".grid, .list")) return;
