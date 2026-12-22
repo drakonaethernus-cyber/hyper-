@@ -11,6 +11,22 @@
   }
   function clean(s) { return (s || "").replace(/\s+/g, " ").trim(); }
 
+  // Sistema de pontos: varios sinais juntos decidem se e site de
+  // filme/serie/anime. Um sinal sozinho pode enganar.
+  function mediaScore() {
+    var url = norm(location.pathname + location.search);
+    var title = norm(document.title);
+    var text = norm(document.body ? document.body.innerText.slice(0, 5000) : "");
+    var score = 0;
+    if (/anime|serie|filme|episodio|assistir|dorama|novela|desenho/.test(url)) score += 2;
+    if (/anime|serie|filme|episodio|dublado|legendado/.test(title)) score += 1;
+    if (document.querySelector("video, iframe[src*='embed'], iframe[src*='player']")) score += 2;
+    var words = ["dublado", "legendado", "temporada", "sinopse", "episodio", "assistir online"];
+    for (var i = 0; i < words.length; i++) if (text.indexOf(words[i]) >= 0) score += 1;
+    if (episodeLinks().length >= 5) score += 2;
+    return score;
+  }
+
   function detect() {
     var url = norm(location.pathname + location.search);
     var h1 = norm((document.querySelector("h1") || {}).textContent || "");
@@ -18,15 +34,21 @@
       "video, iframe[src*='embed'], iframe[src*='player'], iframe[src*='video']"
     );
     var epLinks = episodeLinks().length;
-    if (/episodio[-_/]?\d|episode[-_/]?\d|temporada[-_/]?\d.*episodio/.test(url)) return "player";
-    if (/\bepisodio\s*\d+\b/.test(h1) && hasPlayer) return "player";
-    if (/-(1080p|720p|480p|leg|dublado|legendado)(_|$|\/|\.)/.test(url) && hasPlayer) return "player";
-    if (/\/assistir\/|\/watch\/|\/player\//.test(url)) return "player";
-    if (/lista-de-episodios|lista_de_episodios|\/anime\/|\/serie\/|\/series\//.test(url)) return "lista";
-    if (epLinks >= 5 && !hasPlayer) return "lista";
-    if (location.pathname === "/" || location.pathname === "") return "inicial";
-    if (/search|busca|browse|categoria|genero|filmes|series|animes/.test(url)) return "inicial";
-    return "";
+    var kind = "";
+    if (/episodio[-_/]?\d|episode[-_/]?\d|temporada[-_/]?\d.*episodio/.test(url)) kind = "player";
+    else if (/\bepisodio\s*\d+\b/.test(h1) && hasPlayer) kind = "player";
+    else if (/-(1080p|720p|480p|leg|dublado|legendado)(_|$|\/|\.)/.test(url) && hasPlayer) kind = "player";
+    else if (/\/assistir\/|\/watch\/|\/player\//.test(url)) kind = "player";
+    else if (/lista-de-episodios|lista_de_episodios|\/anime\/|\/animes\/|\/serie\/|\/series\/|\/dorama\/|\/doramas\/|\/novela\/|\/desenho\//.test(url)) kind = "lista";
+    else if (epLinks >= 5 && !hasPlayer) kind = "lista";
+    else if (location.pathname === "/" || location.pathname === "") kind = "inicial";
+    else if (/search|busca|browse|categoria|genero|filme|filmes|serie|series|anime|animes|dorama|doramas|novela|novelas|desenho|desenhos|lancamentos|populares/.test(url)) kind = "inicial";
+    if (!kind) return "";
+    // Sem pontos suficientes, nao e site de midia: nao mexe.
+    // Sinais fortes no endereco valem mesmo antes do texto carregar.
+    var strong = /episodio|assistir|lista-de-episodios|\/anime\/|\/serie\//.test(url);
+    if (!strong && mediaScore() < 3) return "";
+    return kind;
   }
 
   function imgSrc(img) {
