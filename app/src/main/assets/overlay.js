@@ -146,12 +146,31 @@
       else if (kind === "lista") build(kind, episodeLinks());
     } catch (e) { }
   }
+  function skeleton() {
+    var kind = detect();
+    if (kind !== "inicial" && kind !== "lista") return;
+    if (document.getElementById("__hyper_overlay")) return;
+    if (!document.body) return;
+    var root = document.createElement("div");
+    root.id = "__hyper_overlay";
+    root.innerHTML =
+      "<style>#__hyper_overlay{position:fixed;inset:0;z-index:2147483646;" +
+      "background:#0d0505;color:#ffb3b3;font-family:system-ui,sans-serif;" +
+      "display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}</style>" +
+      "Hyper carregando…";
+    document.body.appendChild(root);
+  }
   var tries = 0;
   function attempt() {
-    if (document.getElementById("__hyper_overlay")) return;
+    skeleton();
+    var existing = document.getElementById("__hyper_overlay");
+    if (existing && existing.querySelector(".grid, .list")) return;
+    if (existing) existing.remove();
     run();
-    if (!document.getElementById("__hyper_overlay") && tries++ < 12) {
-      setTimeout(attempt, 250);
+    var after = document.getElementById("__hyper_overlay");
+    if ((!after || !after.querySelector(".grid, .list")) && tries++ < 20) {
+      if (!after) skeleton();
+      setTimeout(attempt, 200);
     }
   }
   attempt();

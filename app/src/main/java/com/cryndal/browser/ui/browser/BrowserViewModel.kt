@@ -1306,6 +1306,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val u = url ?: return
+            if (view != null && isRealPage(u) && !isHomeUrl(u)) injectPageType(view)
             if (tab.openedWithoutGesture && isRealPage(u)) {
                 val targetHost = try { Uri.parse(u).host } catch (_: Exception) { null }
                 val popupDecision = if (prefs.getBoolean("adblock", true)) {
