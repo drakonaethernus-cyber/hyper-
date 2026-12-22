@@ -1932,33 +1932,36 @@ fun DownloadsSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = Lang.t("ডাউনলোড"),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${active.size} ${Lang.t("চলছে")} · ${records.size} ${Lang.t("সম্পন্ন হয়েছে")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = Lang.t("ডাউনলোড"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${active.size} ${Lang.t("চলছে")} · ${records.size} ${Lang.t("সম্পন্ন হয়েছে")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1
+                )
                 if (records.isNotEmpty() && !selecting) {
-                    Row {
-                        TextButton(onClick = { selecting = true; selectedKeys = emptySet() }) {
-                            Text("Selecionar")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { selecting = true; selectedKeys = emptySet() },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("Selecionar", maxLines = 1, softWrap = false)
                         }
                         TextButton(
                             onClick = { pendingClear = true },
-                            modifier = Modifier.testTag("clear_downloads_button")
+                            modifier = Modifier.testTag("clear_downloads_button"),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text(Lang.t("তালিকা মুছুন"))
+                            Text(Lang.t("তালিকা মুছুন"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1986,31 +1989,32 @@ fun DownloadsSheet(
 
             if (selecting) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "${selectedKeys.size} selecionado(s)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
+                        maxLines = 1
                     )
-                    Row(horizontalArrangement = Arrangement.End) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         TextButton(
                             onClick = { selectedKeys = records.map { recKey(it) }.toSet() },
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                         ) { Text("Todos", maxLines = 1, softWrap = false) }
                         TextButton(
                             onClick = { if (selectedKeys.isNotEmpty()) pendingBulkDelete = true },
                             enabled = selectedKeys.isNotEmpty(),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                         ) { Text("Excluir", maxLines = 1, softWrap = false) }
                         TextButton(
                             onClick = { selecting = false; selectedKeys = emptySet() },
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                         ) { Text("Cancelar", maxLines = 1, softWrap = false) }
                     }
                 }
