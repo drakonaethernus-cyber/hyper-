@@ -134,6 +134,17 @@
       ? siteName()
       : clean((document.querySelector("h1") || {}).textContent || document.title);
     var nav = kind === "inicial" ? navLinks() : [];
+    var searchForm = document.querySelector(
+      "form[action*='search'], form[action*='busca'], form[role='search']");
+    var searchInput = searchForm
+      ? searchForm.querySelector("input[type='search'], input[type='text'], input:not([type])")
+      : document.querySelector("input[type='search']");
+    var searchAction = searchForm ? searchForm.action : "";
+    var searchParam = searchInput && searchInput.name ? searchInput.name : "keywords";
+    var searchHtml = kind === "inicial"
+      ? '<div class="search"><input id="__hyper_q" type="search" placeholder="Pesquisar no site…" enterkeyhint="search">' +
+        '<button id="__hyper_go" aria-label="Pesquisar">⌕</button></div>'
+      : "";
     var navHtml = nav.length
       ? '<div class="nav">' + nav.map(function (n) {
           return '<a class="chip" href="' + esc(n.href) + '">' + esc(n.name) + "</a>";
@@ -166,6 +177,11 @@
       "#__hyper_overlay .top{display:flex;align-items:center;gap:10px;margin-bottom:14px}" +
       "#__hyper_overlay .ttl{flex:1;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em}" +
       "#__hyper_overlay .nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;margin-bottom:4px;scrollbar-width:none}" +
+      "#__hyper_overlay .search{display:flex;gap:8px;margin-bottom:12px}" +
+      "#__hyper_overlay .search input{flex:1;background:#1c0d0d;color:#f5e9e9;border:1px solid rgba(255,120,120,.3);" +
+      "border-radius:999px;padding:11px 16px;font-size:15px;outline:none}" +
+      "#__hyper_overlay .search button{flex:none;width:46px;border-radius:50%;background:#3a1414;color:#ff8a8a;" +
+      "border:1px solid rgba(255,120,120,.4);font-size:20px;font-weight:700}" +
       "#__hyper_overlay .chip{flex:none;background:#2a1212;color:#ffb3b3;border:1px solid rgba(255,120,120,.3);" +
       "border-radius:999px;padding:8px 14px;font-size:13.5px;font-weight:600;text-decoration:none}" +
       "#__hyper_overlay .close{background:#2a1212;color:#ffb3b3;border:1px solid rgba(255,80,80,.45);" +
@@ -188,10 +204,24 @@
       "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}" +
       "</style>" +
       '<div class="top"><div class="ttl">' + esc(title) + "</div>" +
-      '<button class="close" id="__hyper_close">Ver site original</button></div>' + navHtml +
+      '<button class="close" id="__hyper_close">Ver site original</button></div>' + searchHtml + navHtml +
       (kind === "lista" ? cardsHtml : '<div class="grid">' + cardsHtml + "</div>");
     document.body.appendChild(root);
     document.getElementById("__hyper_close").onclick = function () { root.remove(); showSite(); };
+    var goBtn = document.getElementById("__hyper_go");
+    if (goBtn) {
+      var doSearch = function () {
+        var q = document.getElementById("__hyper_q").value.trim();
+        if (!q) return;
+        var base = searchAction || (location.origin + "/search.php");
+        location.href = base + (base.indexOf("?") >= 0 ? "&" : "?") +
+          searchParam + "=" + encodeURIComponent(q);
+      };
+      goBtn.onclick = doSearch;
+      document.getElementById("__hyper_q").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") doSearch();
+      });
+    }
   }
 
   function themePlayer() {
@@ -200,6 +230,17 @@
       ? siteName()
       : clean((document.querySelector("h1") || {}).textContent || document.title);
     var nav = kind === "inicial" ? navLinks() : [];
+    var searchForm = document.querySelector(
+      "form[action*='search'], form[action*='busca'], form[role='search']");
+    var searchInput = searchForm
+      ? searchForm.querySelector("input[type='search'], input[type='text'], input:not([type])")
+      : document.querySelector("input[type='search']");
+    var searchAction = searchForm ? searchForm.action : "";
+    var searchParam = searchInput && searchInput.name ? searchInput.name : "keywords";
+    var searchHtml = kind === "inicial"
+      ? '<div class="search"><input id="__hyper_q" type="search" placeholder="Pesquisar no site…" enterkeyhint="search">' +
+        '<button id="__hyper_go" aria-label="Pesquisar">⌕</button></div>'
+      : "";
     var navHtml = nav.length
       ? '<div class="nav">' + nav.map(function (n) {
           return '<a class="chip" href="' + esc(n.href) + '">' + esc(n.name) + "</a>";
