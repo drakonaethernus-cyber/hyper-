@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -25,6 +26,39 @@ fun signingValue(envName: String, propertyName: String): String? =
 
 val releaseStorePath = signingValue("CRYNDAL_STORE_FILE", "storeFile")
 
+// Hyper: fixed signing key from the previous Hyper base, stored as base64
+// text in the repo (binary files cannot go through the snapshot push) and
+// decoded at build time. Never change the keystore: updates must install
+// over the previous version.
+val hyperKeystoreFile = layout.buildDirectory.file("hyper/hyper-debug.keystore").get().asFile
+
+val decodeHyperKeystore = tasks.register("decodeHyperKeystore") {
+    val keystoreOut = hyperKeystoreFile
+    val keystoreIn = file("hyper-debug.keystore.b64")
+    inputs.file(keystoreIn)
+    outputs.file(keystoreOut)
+    doLast {
+        keystoreOut.parentFile.mkdirs()
+        keystoreOut.writeBytes(Base64.getMimeDecoder().decode(keystoreIn.readText()))
+    }
+}
+tasks.configureEach {
+    if (name == "preBuild" || name.startsWith("validateSigning")) {
+        dependsOn(decodeHyperKeystore)
+    }
+}
+
+// Decode eagerly at configuration time too: signing validation must never
+// race the decode task on a clean checkout.
+run {
+    hyperKeystoreFile.parentFile.mkdirs()
+    val keystoreBytes = Base64.getMimeDecoder()
+        .decode(file("hyper-debug.keystore.b64").readText())
+    if (!hyperKeystoreFile.exists() || !hyperKeystoreFile.readBytes().contentEquals(keystoreBytes)) {
+        hyperKeystoreFile.writeBytes(keystoreBytes)
+    }
+}
+
 android {
     namespace = "com.cryndal.browser"
     compileSdk = 36
@@ -40,9 +74,9 @@ android {
 
     signingConfigs {
         create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
+            storeFile = hyperKeystoreFile
             storePassword = "android"
-            keyAlias = "androiddebugkey"
+            keyAlias = "hyper"
             keyPassword = "android"
         }
         create("releaseConfig") {
