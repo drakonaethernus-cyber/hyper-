@@ -40,14 +40,14 @@
     else if (/-(1080p|720p|480p|leg|dublado|legendado)(_|$|\/|\.)/.test(url) && hasPlayer) kind = "player";
     else if (/\/assistir\/|\/watch\/|\/player\//.test(url)) kind = "player";
     else if (/lista-de-episodios|lista_de_episodios|\/anime\/|\/animes\/|\/serie\/|\/series\/|\/dorama\/|\/doramas\/|\/novela\/|\/desenho\//.test(url)) kind = "lista";
-    else if (epLinks >= 5 && !hasPlayer) kind = "lista";
     else if (location.pathname === "/" || location.pathname === "") kind = "inicial";
+    else if (epLinks >= 5 && !hasPlayer) kind = "lista";
     else if (/search|busca|browse|categoria|genero|filme|filmes|serie|series|anime|animes|dorama|doramas|novela|novelas|desenho|desenhos|lancamentos|populares/.test(url)) kind = "inicial";
     if (!kind) return "";
     // Sem pontos suficientes, nao e site de midia: nao mexe.
     // Sinais fortes no endereco valem mesmo antes do texto carregar.
     var strong = /episodio|assistir|lista-de-episodios|\/anime\/|\/serie\//.test(url);
-    if (!strong && mediaScore() < 3) return "";
+    if (!strong && mediaScore() < 2) return "";
     return kind;
   }
 
@@ -299,6 +299,10 @@
     if ((!after || !after.querySelector(".grid, .list")) && tries++ < 20) {
       if (!after) skeleton();
       setTimeout(attempt, 200);
+    } else if (!after || !after.querySelector(".grid, .list")) {
+      // Nao montou: devolve o site, nunca deixa tela em branco.
+      if (after) after.remove();
+      showSite();
     }
   }
   attempt();
