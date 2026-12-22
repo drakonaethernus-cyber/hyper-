@@ -103,6 +103,7 @@ import com.cryndal.browser.extensions.ExtensionsEngine
 import com.cryndal.browser.extensions.PendingScriptInstall
 import com.cryndal.browser.extensions.RunAtPhase
 import com.cryndal.browser.media.DownloadApps
+import com.cryndal.browser.media.DownloadFolder
 import com.cryndal.browser.media.Downloader
 import com.cryndal.browser.media.MediaCandidate
 import com.cryndal.browser.media.MediaFinder
@@ -6115,11 +6116,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _downloadConfirm.value = DownloadConfirmData(
                 url, ua, cd, mime, length,
                 Downloader.fileName(url, cd, mime),
-                prefs.getString("download_folder", "Download") ?: "Download"
+                DownloadFolder.normalize(prefs.getString("download_folder", "Download"))
             )
             return
         }
-        startDownloadChecked(url, ua, cd, mime, length, prefs.getString("download_folder", "Download") ?: "Download")
+        startDownloadChecked(url, ua, cd, mime, length, DownloadFolder.normalize(prefs.getString("download_folder", "Download")))
     }
 
     fun confirmDownload(folder: String) {

@@ -156,7 +156,7 @@ fun SettingsScreen(
     var searchEngine by remember { mutableStateOf(prefs.getString("search", "google") ?: "google") }
     var dlMgr by remember { mutableStateOf(prefs.getString("dlmgr", "builtin") ?: "builtin") }
     var confirmDownload by remember { mutableStateOf(prefs.getBoolean("confirm_download", true)) }
-    var downloadFolder by remember { mutableStateOf(prefs.getString("download_folder", "Download") ?: "Download") }
+    var downloadFolder by remember { mutableStateOf(DownloadFolder.normalize(prefs.getString("download_folder", "Download"))) }
     var showDownloadFolderDialog by remember { mutableStateOf(false) }
     val downloadFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -1346,10 +1346,7 @@ fun SettingsScreen(
                 Column {
                     buildList {
                         add("Download" to "Downloads")
-                        add("Download/Hyper" to "Downloads/Hyper")
-                        add("Pictures/Hyper" to "Imagens/Hyper")
-                        add("Movies/Hyper" to "Vídeos/Hyper")
-                        if (DownloadFolder.isTree(downloadFolder)) {
+                                    if (DownloadFolder.isTree(downloadFolder)) {
                             add(downloadFolder to DownloadFolder.label(context, downloadFolder))
                         }
                     }.forEach { (value, label) ->

@@ -38,19 +38,22 @@ object DownloadFolder {
         }
     }
 
+    /** Pastas pré-definidas antigas com nome Hyper não existem mais. */
+    fun normalize(folder: String?): String = when (folder) {
+        "Download/Hyper", "Pictures/Hyper", "Movies/Hyper", null, "" -> "Download"
+        else -> folder
+    }
+
     fun label(context: Context, folder: String?): String {
-        return when (folder) {
-            "Download/Hyper" -> "Downloads/Hyper"
-            "Pictures/Hyper" -> "Imagens/Hyper"
-            "Movies/Hyper" -> "Vídeos/Hyper"
-            null, "", "Download" -> "Downloads"
-            else -> if (isTree(folder)) {
+        return when (val f = normalize(folder)) {
+            "Download" -> "Downloads"
+            else -> if (isTree(f)) {
                 PrefsStore.prefs(context).getString(KEY_LABEL, null)
                     ?.takeIf { it.isNotBlank() }
-                    ?: treeName(context, decode(folder))
+                    ?: treeName(context, decode(f))
                     ?: "Pasta escolhida"
             } else {
-                folder
+                f
             }
         }
     }

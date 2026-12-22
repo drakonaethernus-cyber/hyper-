@@ -1528,9 +1528,6 @@ fun DownloadConfirmDialog(
                 Text("Pasta de destino", style = MaterialTheme.typography.labelLarge)
                 val options = buildList {
                     add("Download" to "Downloads")
-                    add("Download/Hyper" to "Downloads/Hyper")
-                    add("Pictures/Hyper" to "Imagens/Hyper")
-                    add("Movies/Hyper" to "Vídeos/Hyper")
                     if (DownloadFolder.isTree(folder)) {
                         add(folder to (chosenLabel ?: "Pasta escolhida"))
                     }

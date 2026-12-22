@@ -211,8 +211,39 @@ object Downloader {
         return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
     }
 
-    @Suppress("DEPRECATION")
     fun publishFile(
+        context: Context,
+        src: File,
+        name: String,
+        mime: String?,
+        folder: String = Environment.DIRECTORY_DOWNLOADS
+    ): Uri? {
+        val target = DownloadFolder.normalize(folder)
+        val uri = publishFileInternal(context, src, name, mime, target)
+        if (uri != null) return uri
+        if (target != Environment.DIRECTORY_DOWNLOADS) {
+            val fallback = publishFileInternal(
+                context, src, name, mime, Environment.DIRECTORY_DOWNLOADS
+            )
+            if (fallback != null) {
+                _lastError.value =
+                    "Não foi possível salvar na pasta escolhida. Arquivo salvo em Downloads."
+                CrashLog.recordMessage(
+                    context, "download-pasta-fallback",
+                    "Pasta escolhida falhou, salvo em Downloads"
+                )
+                return fallback
+            }
+        }
+        reportError(
+            context, "download-salvar",
+            "Não foi possível salvar o arquivo baixado. Verifique a pasta de destino."
+        )
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun publishFileInternal(
         context: Context,
         src: File,
         name: String,
@@ -234,8 +265,7 @@ object Downloader {
             val cv = ContentValues().apply {
                 put("_display_name", finalName)
                 put("mime_type", safeMime)
-                put("relative_path", folder)
-                put("is_pending", 1)
+                put("relative_path", folder.trimEnd('/') + "/")
             }
             val uri = try {
                 context.contentResolver.insert(collection, cv)
@@ -266,17 +296,6 @@ object Downloader {
             }
             if (copied != expected) {
                 try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
-                return null
-            }
-            val done = ContentValues().apply {
-                put("is_pending", 0)
-                put("_display_name", finalName)
-            }
-            try {
-                context.contentResolver.update(uri, done, null, null)
-            } catch (e: Throwable) {
-                CrashLog.record(context, "download-publicar", e)
-                try { context.contentResolver.delete(uri, null, null) } catch (_: Throwable) {}
                 return null
             }
             return uri
