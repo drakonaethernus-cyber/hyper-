@@ -771,7 +771,7 @@ fun MainMenuSheet(
                                     )
                                 } else {
                                     Icon(
-                                        painter = painterResource(R.drawable.ic_person),
+                                        painter = painterResource(R.drawable.ic_backup),
                                         contentDescription = stringResource(R.string.cd_avatar),
                                         tint = cs.onPrimaryContainer,
                                         modifier = Modifier.size(20.dp)
@@ -781,7 +781,7 @@ fun MainMenuSheet(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = profileName.ifEmpty { Lang.t("অতিথি") },
+                                    text = "Backups e Senhas",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = cs.onSurface,
@@ -789,7 +789,7 @@ fun MainMenuSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = Lang.t("প্রোফাইল") + " & " + Lang.t("পাসওয়ার্ড"),
+                                    text = "Senhas, histórico e favoritos",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,

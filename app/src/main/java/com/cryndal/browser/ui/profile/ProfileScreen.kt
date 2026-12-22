@@ -118,6 +118,9 @@ fun ProfileScreen(
     var pendingSavePass by remember { mutableStateOf("") }
     var pendingSaveOptions by remember { mutableStateOf(BackupOptions()) }
     var pendingPassphraseMode by remember { mutableStateOf<String?>(null) } // "restore"
+    var autoPeriod by remember { mutableIntStateOf(prefs.getInt("auto_backup_period_days", 0)) }
+    var showAutoPassDialog by remember { mutableStateOf(false) }
+    var autoPassInput by remember { mutableStateOf("") }
     var pendingBackupUri by remember { mutableStateOf<Uri?>(null) }
     var backupPass by remember { mutableStateOf("") }
 
@@ -188,7 +191,7 @@ fun ProfileScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(Lang.t("প্রোফাইল")) },
+                title = { Text("Backups e Senhas") },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -215,113 +218,6 @@ fun ProfileScreen(
                 modifier = Modifier.widthIn(max = 480.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(112.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable {
-                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                        .testTag("profile_avatar_box"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val bm = avatarBitmap
-                    if (bm != null) {
-                        Image(
-                            bitmap = bm.asImageBitmap(),
-                            contentDescription = stringResource(R.string.cd_avatar),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (name.trim().isNotEmpty()) {
-                        Text(
-                            text = name.trim().take(1).uppercase(),
-                            fontSize = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_person),
-                            contentDescription = stringResource(R.string.cd_avatar),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(52.dp)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        modifier = Modifier.testTag("profile_change_photo_button")
-                    ) {
-                        Icon(painterResource(R.drawable.ic_camera), contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(Lang.t("ছবি বদলান"))
-                    }
-                    if (avatarBitmap != null) {
-                        OutlinedButton(
-                            onClick = {
-                                if (avatarFile.exists()) avatarFile.delete()
-                                Backup.existingAvatarFile(context)?.delete()
-                                avatarBitmap = null
-                                onProfileUpdated()
-                            },
-                            modifier = Modifier.testTag("profile_remove_photo_button")
-                        ) {
-                            Icon(painterResource(R.drawable.ic_delete), contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(Lang.t("ছবি সরান"))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(22.dp))
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(Lang.t("আপনার নাম")) },
-                    placeholder = { Text(Lang.t("অতিথি")) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_name_input")
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = Lang.t("শুধু এই ফোনে সংরক্ষিত"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                Button(
-                    onClick = {
-                        prefs.edit().putString("profile.name", name.trim()).remove("profile_name").apply()
-                        onProfileUpdated()
-                        Toast.makeText(context, Lang.t("সেভ হয়েছে"), Toast.LENGTH_SHORT).show()
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("profile_save_button")
-                ) {
-                    Text(Lang.t("সেভ করুন"))
-                }
-
-                Spacer(Modifier.height(24.dp))
-
                 // Passwords & Security Card
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -514,6 +410,74 @@ fun ProfileScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 70.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = when (autoPeriod) { 0 -> 7; 7 -> 30; else -> 0 }
+                                    if (next > 0 && prefs.getString("auto_backup_pass", "").isNullOrEmpty()) {
+                                        autoPassInput = ""
+                                        showAutoPassDialog = true
+                                    } else {
+                                        autoPeriod = next
+                                        prefs.edit().putInt("auto_backup_period_days", next).apply()
+                                        Toast.makeText(
+                                            context,
+                                            when (next) {
+                                                7 -> "Backup automático semanal ligado"
+                                                30 -> "Backup automático mensal ligado"
+                                                else -> "Backup automático desligado"
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("profile_auto_backup_item"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_restore),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Backup automático",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = when (autoPeriod) {
+                                        7 -> "Semanal · toque para mudar para mensal"
+                                        30 -> "Mensal · toque para desligar"
+                                        else -> "Desligado · toque para ligar semanal"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -571,6 +535,43 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (showAutoPassDialog) {
+        AlertDialog(
+            onDismissRequest = { showAutoPassDialog = false },
+            title = { Text("Senha do backup automático") },
+            text = {
+                Column {
+                    Text("Crie uma senha (mínimo 6 caracteres). Ela protege o arquivo automático e é a mesma usada para restaurar.")
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = autoPassInput,
+                        onValueChange = { autoPassInput = it },
+                        label = { Text("Senha") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = autoPassInput.length >= 6,
+                    onClick = {
+                        prefs.edit()
+                            .putString("auto_backup_pass", autoPassInput)
+                            .putInt("auto_backup_period_days", 7)
+                            .apply()
+                        autoPeriod = 7
+                        showAutoPassDialog = false
+                        Toast.makeText(context, "Backup automático semanal ligado", Toast.LENGTH_SHORT).show()
+                    }
+                ) { Text("Ligar semanal") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAutoPassDialog = false }) { Text("Cancelar") }
+            }
+        )
     }
 
     if (showCreateBackupDialog) {
