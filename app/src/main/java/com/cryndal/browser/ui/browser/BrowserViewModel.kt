@@ -333,6 +333,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _mediaPicker = MutableStateFlow<List<MediaCandidate>?>(null)
     val mediaPicker: StateFlow<List<MediaCandidate>?> = _mediaPicker.asStateFlow()
+    private val _mediaResolveStatus = MutableStateFlow<String?>(null)
+    val mediaResolveStatus: StateFlow<String?> = _mediaResolveStatus.asStateFlow()
+    private val _mediaResolvingUrl = MutableStateFlow<String?>(null)
+    val mediaResolvingUrl: StateFlow<String?> = _mediaResolvingUrl.asStateFlow()
 
     private val _videoPlayerPicker = MutableStateFlow<List<MediaCandidate>?>(null)
     val videoPlayerPicker: StateFlow<List<MediaCandidate>?> = _videoPlayerPicker.asStateFlow()
@@ -3318,6 +3322,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissMediaPicker() {
         _mediaPicker.value = null
+        if (hunterJob?.isActive != true) {
+            _mediaResolveStatus.value = null
+            _mediaResolvingUrl.value = null
+        }
     }
 
     fun dismissVideoPlayerPicker() {
@@ -5555,15 +5563,41 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             // aparecem na aba Vídeo para atravessar as camadas ao tocar.
             wv.evaluateJavascript(VideoHunter.EPISODE_JS) { epValue ->
                 val episodes = parseEpisodeLinks(epValue)
+                val hasVideo = list.any {
+                    val k = MediaFinder.normalizeKind(it.kind, it.url)
+                    k == "video" || k == "stream"
+                }
                 if (episodes.size >= 3) {
                     for (ep in episodes) {
                         if (seen.add(ep.url)) list.add(ep)
                     }
                     VideoHunter.noteLayer(liveUrl, "lista com ${episodes.size} episódios resolviveis")
+                } else if (!hasVideo && isRealPage(liveUrl) && looksLikeEpisodePage(liveUrl, wv.title)) {
+                    // Página do episódio específico: ele mesmo é resolvível,
+                    // mesmo sem lista de 3+ links e antes do play manual.
+                    if (seen.add(liveUrl)) {
+                        list.add(
+                            0,
+                            MediaCandidate(
+                                liveUrl,
+                                "episode",
+                                wv.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Episódio atual",
+                                "",
+                                source = "episodio-atual"
+                            )
+                        )
+                    }
+                    VideoHunter.noteLayer(liveUrl, "página do episódio resolvível")
                 }
                 _mediaPicker.value = list
             }
         }
+    }
+
+    private fun looksLikeEpisodePage(url: String, title: String?): Boolean {
+        val hay = (url + " " + title.orEmpty()).lowercase(Locale.US)
+        return Regex("(episodio|episódio|episode|capitulo|capítulo)[^0-9]{0,4}\\d|/ep[-_/]?\\d|[-_/]ep\\d")
+            .containsMatchIn(hay)
     }
 
     private fun parseEpisodeLinks(value: String?): List<MediaCandidate> {
@@ -5593,11 +5627,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun playMediaCandidate(item: MediaCandidate) {
-        dismissMediaPicker()
         if (item.kind == "episode") {
-            _toastEvents.tryEmit("Procurando vídeo nas camadas do episódio…")
+            // Não fecha a Mídia: retorno visual fica na lista até resolver,
+            // falhar com diagnóstico ou abrir o player.
+            _mediaResolvingUrl.value = item.url
+            _mediaResolveStatus.value = "Procurando vídeo nas camadas de ${item.label}…"
             resolveVideoHidden(item.url)
         } else {
+            dismissMediaPicker()
             openPlayer(item.url, item.label)
         }
     }
@@ -5623,6 +5660,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val pageUrl = wv.url?.takeIf { isRealPage(it) } ?: activeHolder()?.url.orEmpty()
+        _mediaResolveStatus.value = "Procurando vídeo nas camadas da página…"
         _toastEvents.tryEmit("Procurando vídeo nas camadas da página…")
         wv.evaluateJavascript(VideoHunter.HOOK_JS + VideoHunter.AUTOPLAY_JS, null)
         wv.evaluateJavascript(MediaFinder.JS) { value ->
@@ -5668,7 +5706,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      */
     private var hunterJob: Job? = null
     private fun resolveVideoHidden(pageUrl: String) {
-        if (!isRealPage(pageUrl) || hunterJob?.isActive == true) return
+        if (!isRealPage(pageUrl)) {
+            _mediaResolveStatus.value = "Não foi possível resolver este episódio. Diagnóstico registrado."
+            _mediaResolvingUrl.value = null
+            return
+        }
+        hunterJob?.cancel()
         VideoHunter.noteLayer(pageUrl, "resolvedor escondido iniciado")
         hunterJob = viewModelScope.launch(Dispatchers.Main) {
             var hidden: WebView? = null
@@ -5777,21 +5820,29 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val best = found ?: VideoHunter.candidates(pageUrl).firstOrNull()
                 if (best != null) {
                     VideoHunter.noteLayer(pageUrl, "resolvido por ${best.source}")
+                    _mediaResolveStatus.value = null
+                    _mediaResolvingUrl.value = null
+                    dismissMediaPicker()
                     openPlayer(best.url, null)
                 } else {
                     val diag = VideoHunter.diagnostic(pageUrl)
                     CrashLog.recordMessage(appCtx, "cacador-video", diag)
-                    _toastEvents.tryEmit(
-                        if (VideoHunter.drmDetected) {
-                            "Vídeo protegido: reproduz só na página"
-                        } else {
-                            "Vídeo não encontrado nas camadas da página"
-                        }
-                    )
+                    val msg = if (VideoHunter.drmDetected) {
+                        "Vídeo protegido: reproduz só na página. Diagnóstico registrado."
+                    } else {
+                        "Vídeo não encontrado nas camadas. Diagnóstico em Configurações, Sobre, Diagnóstico."
+                    }
+                    _mediaResolveStatus.value = msg
+                    _mediaResolvingUrl.value = null
+                    _toastEvents.tryEmit(msg)
                 }
             } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 CrashLog.record(appCtx, "cacador-video", e)
-                _toastEvents.tryEmit("Vídeo não encontrado nas camadas da página")
+                val msg = "Falha ao resolver o episódio. Diagnóstico em Configurações, Sobre, Diagnóstico."
+                _mediaResolveStatus.value = msg
+                _mediaResolvingUrl.value = null
+                _toastEvents.tryEmit(msg)
             } finally {
                 try {
                     hidden?.stopLoading()

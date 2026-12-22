@@ -257,6 +257,8 @@ fun MediaPickerSheet(
     pageUrl: String,
     userAgent: String = "",
     items: List<MediaCandidate>,
+    resolveStatus: String? = null,
+    resolvingUrl: String? = null,
     onDownload: (MediaCandidate) -> Unit,
     onPlay: (MediaCandidate) -> Unit,
     onRescan: () -> Unit,
@@ -419,6 +421,33 @@ fun MediaPickerSheet(
 
             Spacer(Modifier.height(12.dp))
 
+            if (!resolveStatus.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (resolvingUrl != null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        Text(
+                            text = resolveStatus,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onPrimaryContainer
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
             when (selectedSection) {
                 MediaPickerSection.VIDEO -> {
                     if (videos.isEmpty()) {
@@ -440,6 +469,7 @@ fun MediaPickerSheet(
                                     item = m,
                                     kind = MediaFinder.normalizeKind(m.kind, m.url),
                                     isQueued = m.url in queuedUrls,
+                                    isResolving = m.url == resolvingUrl,
                                     canPlay = true,
                                     onPlay = { onPlay(m) },
                                     onDownload = { triggerDownload(m) }
@@ -608,6 +638,7 @@ private fun MediaAudioVideoCard(
     item: MediaCandidate,
     kind: String,
     isQueued: Boolean,
+    isResolving: Boolean = false,
     canPlay: Boolean,
     onPlay: () -> Unit,
     onDownload: () -> Unit
@@ -702,7 +733,13 @@ private fun MediaAudioVideoCard(
                     .clickable(onClick = if (canPlay) onPlay else onDownload)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
+                    if (isResolving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = cs.onPrimary
+                        )
+                    } else Icon(
                         painter = painterResource(if (canPlay) R.drawable.ic_play_arrow else if (isQueued) R.drawable.ic_check else R.drawable.ic_download),
                         contentDescription = if (canPlay) Lang.t("প্লে") else Lang.t("ডাউনলোড"),
                         tint = cs.onPrimary,

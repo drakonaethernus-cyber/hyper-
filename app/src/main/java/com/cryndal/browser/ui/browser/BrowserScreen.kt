@@ -184,6 +184,8 @@ fun BrowserScreen(
     val pendingSsl by viewModel.pendingSsl.collectAsState()
     val linkSheet by viewModel.linkSheet.collectAsState()
     val mediaPicker by viewModel.mediaPicker.collectAsState()
+    val mediaResolveStatus by viewModel.mediaResolveStatus.collectAsState()
+    val mediaResolvingUrl by viewModel.mediaResolvingUrl.collectAsState()
     val videoPlayerPicker by viewModel.videoPlayerPicker.collectAsState()
     val tubePicker by viewModel.tubePicker.collectAsState()
     val tubeInstallPhase by viewModel.tubeInstallPhase.collectAsState()
@@ -1789,6 +1791,8 @@ fun BrowserScreen(
             pageUrl = activeTab?.url.orEmpty(),
             userAgent = viewModel.mediaUserAgent(),
             items = items,
+            resolveStatus = mediaResolveStatus,
+            resolvingUrl = mediaResolvingUrl,
             onDownload = { m -> viewModel.downloadMediaCandidate(m) },
             onPlay = { m -> viewModel.playMediaCandidate(m) },
             onRescan = { viewModel.requestDownloadMedia() },
