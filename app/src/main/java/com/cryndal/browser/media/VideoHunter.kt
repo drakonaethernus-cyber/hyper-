@@ -60,13 +60,16 @@ object VideoHunter {
         return found
     }
 
-    fun candidates(pageUrl: String): List<Found> {
+    fun candidates(pageUrl: String, sinceMs: Long = 0L): List<Found> {
         val now = System.currentTimeMillis()
         val all = byPage.values.flatMap { list ->
             synchronized(list) { list.filter { now - it.atMs <= TTL_MS } }
         }
         val samePage = all.filter { pageKey(it.pageUrl) == pageKey(pageUrl) }
-        return (samePage.ifEmpty { all })
+        // Outra página só entra se foi vista nesta resolução (sinceMs):
+        // candidato velho de outra aba não pode abrir o vídeo errado.
+        val related = if (sinceMs > 0L) all.filter { it.atMs >= sinceMs } else emptyList()
+        return (samePage.ifEmpty { related })
             .distinctBy { it.url }
             .sortedWith(compareByDescending<Found> { it.score }.thenByDescending { it.atMs })
     }
