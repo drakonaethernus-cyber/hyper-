@@ -149,6 +149,7 @@ import com.cryndal.browser.R
 import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.PrefsStore
 import com.cryndal.browser.core.RefreshRate
+import com.cryndal.browser.media.Downloader
 import com.cryndal.browser.media.MediaFinder
 import com.cryndal.browser.ui.theme.HyperTheme
 import com.cryndal.browser.ui.theme.JetBrainsMonoFamily
@@ -969,6 +970,26 @@ class PlayerActivity : ComponentActivity() {
         } catch (_: Exception) {
             Toast.makeText(this, Lang.t("কোনো ভিডিও প্লেয়ার অ্যাপ পাওয়া যায়নি"), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun downloadVideo() {
+        val target = activeExternalUrl.ifEmpty { url }
+        if (!target.startsWith("http")) {
+            Toast.makeText(this, "Este vídeo não tem link direto para baixar", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val mime = MediaFinder.inferPlayerMime(target)
+        val ext = when {
+            target.substringBefore('?').endsWith(".m3u8", true) -> "mp4"
+            target.substringBefore('?').endsWith(".mpd", true) -> "mp4"
+            else -> target.substringBefore('?').substringAfterLast('.', "mp4").take(5)
+        }
+        val cd = if (videoTitle.isNotBlank()) {
+            val safe = videoTitle.replace(Regex("[\\/:*?\"<>|]"), " ").trim()
+            "attachment; filename=\"$safe.$ext\""
+        } else null
+        Downloader.start(this, target, agent.ifBlank { null }, cd, mime, 0L, referer.ifEmpty { pageUrl })
+        Toast.makeText(this, "Download iniciado", Toast.LENGTH_SHORT).show()
     }
 
     private fun copyStreamUrl() {
@@ -1914,6 +1935,11 @@ class PlayerActivity : ComponentActivity() {
                                     text = { Text(Lang.t("বাহ্যিক প্লেয়ারে চালান")) },
                                     leadingIcon = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
                                     onClick = { showMoreMenu = false; openExternalPlayer() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Baixar vídeo") },
+                                    leadingIcon = { Icon(painterResource(R.drawable.ic_download), contentDescription = null) },
+                                    onClick = { showMoreMenu = false; downloadVideo() }
                                 )
                                 if (pageUrl.startsWith("http")) {
                                     DropdownMenuItem(
