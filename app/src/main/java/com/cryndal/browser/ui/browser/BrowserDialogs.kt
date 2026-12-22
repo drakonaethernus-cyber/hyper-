@@ -26,6 +26,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,6 +97,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -920,28 +922,30 @@ private fun MediaPhotoPreview(
                         .fillMaxWidth()
                         .weight(1f)
                 ) { page ->
-                    // Efeito de página virando: a página gira em torno da
-                    // borda oposta ao arrasto, com sombra e leve redução,
-                    // acompanhando o dedo. Aproximação fluida do papel
-                    // curvado, sem custo de desenho por pixel.
+                    // Efeito de página de revista virando: a folha gira em
+                    // torno da borda oposta ao arrasto acompanhando o dedo,
+                    // opaca como papel, com sombra na dobra, faixa de
+                    // brilho, textura sutil e o verso creme aparecendo na
+                    // segunda metade da virada. A página que está sendo
+                    // revelada recebe a sombra projetada da folha.
                     val offset = ((pagerState.currentPage - page) +
                         pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                    val turn = offset.absoluteValue
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val turn = offset.absoluteValue
-                                rotationY = -offset * 55f
+                                rotationY = -offset * 68f
                                 transformOrigin = TransformOrigin(
                                     pivotFractionX = if (offset > 0f) 1f else 0f,
                                     pivotFractionY = 0.5f
                                 )
-                                cameraDistance = 18f * density
-                                scaleX = 1f - turn * 0.06f
-                                scaleY = 1f - turn * 0.03f
-                                shadowElevation = turn * 28f
-                                alpha = 1f - turn * 0.25f
+                                cameraDistance = 14f * density
+                                scaleX = 1f - turn * 0.05f
+                                scaleY = 1f - turn * 0.045f
+                                shadowElevation = turn * 36f
                             }
+                            .clip(RoundedCornerShape((2f + turn * 10f).dp))
                     ) {
                         MediaPhotoPage(
                             item = items[page],
@@ -950,8 +954,117 @@ private fun MediaPhotoPreview(
                             isCurrent = page == pagerState.currentPage,
                             onZoomedChange = { if (page == pagerState.currentPage) zoomed = it }
                         )
+                        if (turn > 0.01f && !zoomed) {
+                            PageTurnOverlay(offset = offset)
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Luz e textura da folha virando, desenhadas por cima da foto.
+ *
+ * offset > 0: página saindo (folha levantada). Sombra cresce junto da
+ * dobra, uma faixa de brilho corre ao lado dela e, depois da metade da
+ * virada, o verso creme do papel aparece por cima da imagem.
+ * offset < 0: página entrando (sendo revelada). Recebe a sombra
+ * projetada da folha que está virando por cima dela.
+ *
+ * Só gradientes e linhas finas: custo baixo, sem travar o arrasto.
+ */
+@Composable
+private fun PageTurnOverlay(offset: Float) {
+    val turn = offset.absoluteValue.coerceIn(0f, 1f)
+    val leaving = offset > 0f
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (leaving) {
+            // Sombra da dobra: escurece em direção à borda que gira.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                0.55f to Color.Transparent,
+                                0.82f to Color.Black.copy(alpha = 0.18f * turn),
+                                1f to Color.Black.copy(alpha = 0.45f * turn)
+                            )
+                        )
+                    )
+            )
+            // Faixa de brilho do papel curvado, logo antes da dobra.
+            val shineCenter = 0.98f - turn * 0.55f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                (shineCenter - 0.16f).coerceIn(0f, 1f) to Color.Transparent,
+                                shineCenter.coerceIn(0f, 1f) to
+                                    Color.White.copy(alpha = 0.22f * turn),
+                                (shineCenter + 0.10f).coerceIn(0f, 1f) to Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // Verso da folha: creme translúcido depois da metade.
+            val backAlpha = ((turn - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            if (backAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.45f to Color(0xFFF3E9D2).copy(alpha = 0.25f * backAlpha),
+                                    1f to Color(0xFFF7EFDB).copy(alpha = 0.75f * backAlpha)
+                                )
+                            )
+                        )
+                )
+            }
+        } else {
+            // Sombra projetada sobre a página que está aparecendo.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Black.copy(alpha = 0.55f * turn),
+                                0.35f to Color.Black.copy(alpha = 0.22f * turn),
+                                0.7f to Color.Transparent,
+                                1f to Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+        // Textura de papel: linhas verticais bem finas e fracas.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val step = 7.dp.toPx()
+            val lineAlpha = 0.05f * turn
+            var x = step
+            while (x < size.width) {
+                drawLine(
+                    color = Color.White.copy(alpha = lineAlpha),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 1f
+                )
+                drawLine(
+                    color = Color.Black.copy(alpha = lineAlpha * 0.8f),
+                    start = Offset(x + 1.5f, 0f),
+                    end = Offset(x + 1.5f, size.height),
+                    strokeWidth = 1f
+                )
+                x += step
             }
         }
     }
