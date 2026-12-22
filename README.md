@@ -9,7 +9,7 @@
 
 # Hyper
 
-Navegador Android rápido, privado e leve, em português brasileiro, com tema Padrão vermelho forte e preto. O Hyper é principalmente um reprodutor de vídeo dos sites que você visita, sem deixar de ser um navegador completo para o uso diário.
+Navegador Android rápido, privado e leve, em português brasileiro, com tema Padrão vermelho forte e preto. Reúne navegação, vídeo, downloads, bloqueio de anúncios e privacidade em um só aplicativo.
 
 [![Versão](https://img.shields.io/badge/Vers%C3%A3o-2.0.7-FF1E1E?style=flat-square)](https://github.com/drakonaethernus-cyber/hyper-/releases/download/hyper-latest/hyper.apk)
 [![Licença MPL-2.0](https://img.shields.io/badge/Licen%C3%A7a-MPL--2.0-FF1E1E?style=flat-square)](LICENSE)
