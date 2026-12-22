@@ -772,164 +772,12 @@ private fun MediaPhotoCard(
             ) {
                 val bmp = thumb
                 when {
-                    bmp != null -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(item.url, isCurrent) {
-                        if (!isCurrent) return@pointerInput
-                        awaitEachGesture {
-                            var pinch = false
-                            do {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.filter { it.pressed }
-                                if (pressed.size >= 2) pinch = true
-                                if (pinch || scale > 1.01f) {
-                                    val zoom = event.calculateZoom()
-                                    val pan = event.calculatePan()
-                                    if (zoom != 1f || pan != Offset.Zero) {
-                                        scale = (scale * zoom).coerceIn(1f, 5f)
-                                        offset = if (scale <= 1.01f) Offset.Zero else offset + pan
-                                        onZoomedChange(scale > 1.01f)
-                                        event.changes.forEach { it.consume() }
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
-                            if (scale <= 1.01f) {
-                                scale = 1f
-                                offset = Offset.Zero
-                                onZoomedChange(false)
-                            }
-                        }
-                    }
-            ) {
-                if (pageOffset > 0.01f && scale <= 1.01f) {
-                    // Folha virando de verdade: a imagem é fatiada em
-                    // faixas verticais e cada faixa dobra em volta de um
-                    // cilindro imaginário junto da dobra, que acompanha o
-                    // arrasto. Faixa que passa da metade vira o verso
-                    // espelhado com tinta creme; sombra na dobra, brilho
-                    // no topo da curva e textura fina de papel por cima.
-                    val img = bmp.asImageBitmap()
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val fit = min(size.width / img.width, size.height / img.height)
-                        val dw = img.width * fit
-                        val dh = img.height * fit
-                        val dx = (size.width - dw) / 2f
-                        val dy = (size.height - dh) / 2f
-                        val o = pageOffset.coerceIn(0f, 1f)
-                        val foldX = dx + dw * (1f - o * 0.92f)
-                        val radius = dw * 0.16f
-                        // Sombra suave sobre a parte já revelada.
-                        val shadowW = dw * 0.30f
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.38f * o)
-                                ),
-                                startX = foldX - shadowW,
-                                endX = foldX
-                            ),
-                            topLeft = Offset(foldX - shadowW, dy),
-                            size = Size(shadowW, dh)
-                        )
-                        val strips = 36
-                        val stripW = dw / strips
-                        val srcStripW = img.width / strips
-                        for (i in 0 until strips) {
-                            val srcX = i * srcStripW
-                            val srcW = if (i == strips - 1) img.width - srcX else srcStripW
-                            val cx = dx + i * stripW + stripW / 2f
-                            if (cx <= foldX) {
-                                drawImage(
-                                    image = img,
-                                    srcOffset = IntOffset(srcX, 0),
-                                    srcSize = IntSize(srcW, img.height),
-                                    dstOffset = IntOffset(
-                                        (dx + i * stripW).roundToInt(), dy.roundToInt()
-                                    ),
-                                    dstSize = IntSize(
-                                        stripW.roundToInt().coerceAtLeast(1),
-                                        dh.roundToInt().coerceAtLeast(1)
-                                    )
-                                )
-                            } else {
-                                val theta = ((cx - foldX) / radius)
-                                    .coerceAtMost(PI.toFloat())
-                                val cosT = cos(theta)
-                                val sinT = sin(theta)
-                                val destW = (stripW * cosT.absoluteValue)
-                                    .coerceAtLeast(1f)
-                                val destX = foldX + radius * sinT - destW / 2f
-                                val destH = dh * (1f - 0.05f * sinT)
-                                val destY = dy + (dh - destH) / 2f
-                                drawImage(
-                                    image = img,
-                                    srcOffset = IntOffset(srcX, 0),
-                                    srcSize = IntSize(srcW, img.height),
-                                    dstOffset = IntOffset(
-                                        destX.roundToInt(), destY.roundToInt()
-                                    ),
-                                    dstSize = IntSize(
-                                        destW.roundToInt().coerceAtLeast(1),
-                                        destH.roundToInt().coerceAtLeast(1)
-                                    )
-                                )
-                                // Luz da curva: brilho no topo, verso
-                                // creme depois da metade da dobra.
-                                val shade = when {
-                                    theta > PI.toFloat() / 2f -> Color(0xFFF5ECD6)
-                                        .copy(
-                                            alpha = 0.55f *
-                                                ((theta - PI.toFloat() / 2f) /
-                                                    (PI.toFloat() / 2f))
-                                        )
-                                    else -> Color.White.copy(alpha = 0.16f * sinT)
-                                }
-                                drawRect(
-                                    color = shade,
-                                    topLeft = Offset(destX, destY),
-                                    size = Size(destW, destH)
-                                )
-                                // Escurecimento junto da dobra.
-                                drawRect(
-                                    color = Color.Black.copy(
-                                        alpha = 0.20f * (1f - cosT.absoluteValue)
-                                    ),
-                                    topLeft = Offset(destX, destY),
-                                    size = Size(destW, destH)
-                                )
-                            }
-                        }
-                        // Textura de papel sobre a folha.
-                        val step = 7.dp.toPx()
-                        var tx = dx + step
-                        while (tx < dx + dw) {
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.045f * o),
-                                start = Offset(tx, dy),
-                                end = Offset(tx, dy + dh),
-                                strokeWidth = 1f
-                            )
-                            tx += step
-                        }
-                    }
-                } else {
-                    Image(
+                    bmp != null -> Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = label,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offset.x,
-                                translationY = offset.y
-                            )
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
-                }
-            }
             failed -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(horizontal = 10.dp)
@@ -1275,45 +1123,164 @@ private fun MediaPhotoPage(
     ) {
         val bmp = bitmap ?: MediaThumbCache.cache.get(item.url)
         when {
-            bmp != null -> Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = label,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(item.url, isCurrent) {
-                        if (!isCurrent) return@pointerInput
-                        awaitEachGesture {
-                            var pinch = false
-                            do {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.filter { it.pressed }
-                                if (pressed.size >= 2) pinch = true
-                                if (pinch || scale > 1.01f) {
-                                    val zoom = event.calculateZoom()
-                                    val pan = event.calculatePan()
-                                    if (zoom != 1f || pan != Offset.Zero) {
-                                        scale = (scale * zoom).coerceIn(1f, 5f)
-                                        offset = if (scale <= 1.01f) Offset.Zero else offset + pan
-                                        onZoomedChange(scale > 1.01f)
-                                        event.changes.forEach { it.consume() }
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
-                            if (scale <= 1.01f) {
-                                scale = 1f
-                                offset = Offset.Zero
-                                onZoomedChange(false)
-                            }
-                        }
+            bmp != null -> Box(
+modifier = Modifier
+    .fillMaxSize()
+    .pointerInput(item.url, isCurrent) {
+        if (!isCurrent) return@pointerInput
+        awaitEachGesture {
+            var pinch = false
+            do {
+                val event = awaitPointerEvent()
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.size >= 2) pinch = true
+                if (pinch || scale > 1.01f) {
+                    val zoom = event.calculateZoom()
+                    val pan = event.calculatePan()
+                    if (zoom != 1f || pan != Offset.Zero) {
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        offset = if (scale <= 1.01f) Offset.Zero else offset + pan
+                        onZoomedChange(scale > 1.01f)
+                        event.changes.forEach { it.consume() }
                     }
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offset.x,
-                        translationY = offset.y
+                }
+            } while (event.changes.any { it.pressed })
+            if (scale <= 1.01f) {
+                scale = 1f
+                offset = Offset.Zero
+                onZoomedChange(false)
+            }
+        }
+    }
+            ) {
+if (pageOffset > 0.01f && scale <= 1.01f) {
+    // Folha virando de verdade: a imagem é fatiada em
+    // faixas verticais e cada faixa dobra em volta de um
+    // cilindro imaginário junto da dobra, que acompanha o
+    // arrasto. Faixa que passa da metade vira o verso
+    // espelhado com tinta creme; sombra na dobra, brilho
+    // no topo da curva e textura fina de papel por cima.
+    val img = bmp.asImageBitmap()
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val fit = min(size.width / img.width, size.height / img.height)
+        val dw = img.width * fit
+        val dh = img.height * fit
+        val dx = (size.width - dw) / 2f
+        val dy = (size.height - dh) / 2f
+        val o = pageOffset.coerceIn(0f, 1f)
+        val foldX = dx + dw * (1f - o * 0.92f)
+        val radius = dw * 0.16f
+        // Sombra suave sobre a parte já revelada.
+        val shadowW = dw * 0.30f
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.38f * o)
+                ),
+                startX = foldX - shadowW,
+                endX = foldX
+            ),
+            topLeft = Offset(foldX - shadowW, dy),
+            size = Size(shadowW, dh)
+        )
+        val strips = 36
+        val stripW = dw / strips
+        val srcStripW = img.width / strips
+        for (i in 0 until strips) {
+            val srcX = i * srcStripW
+            val srcW = if (i == strips - 1) img.width - srcX else srcStripW
+            val cx = dx + i * stripW + stripW / 2f
+            if (cx <= foldX) {
+                drawImage(
+                    image = img,
+                    srcOffset = IntOffset(srcX, 0),
+                    srcSize = IntSize(srcW, img.height),
+                    dstOffset = IntOffset(
+                        (dx + i * stripW).roundToInt(), dy.roundToInt()
+                    ),
+                    dstSize = IntSize(
+                        stripW.roundToInt().coerceAtLeast(1),
+                        dh.roundToInt().coerceAtLeast(1)
                     )
+                )
+            } else {
+                val theta = ((cx - foldX) / radius)
+                    .coerceAtMost(PI.toFloat())
+                val cosT = cos(theta)
+                val sinT = sin(theta)
+                val destW = (stripW * cosT.absoluteValue)
+                    .coerceAtLeast(1f)
+                val destX = foldX + radius * sinT - destW / 2f
+                val destH = dh * (1f - 0.05f * sinT)
+                val destY = dy + (dh - destH) / 2f
+                drawImage(
+                    image = img,
+                    srcOffset = IntOffset(srcX, 0),
+                    srcSize = IntSize(srcW, img.height),
+                    dstOffset = IntOffset(
+                        destX.roundToInt(), destY.roundToInt()
+                    ),
+                    dstSize = IntSize(
+                        destW.roundToInt().coerceAtLeast(1),
+                        destH.roundToInt().coerceAtLeast(1)
+                    )
+                )
+                // Luz da curva: brilho no topo, verso
+                // creme depois da metade da dobra.
+                val shade = when {
+                    theta > PI.toFloat() / 2f -> Color(0xFFF5ECD6)
+                        .copy(
+                            alpha = 0.55f *
+                                ((theta - PI.toFloat() / 2f) /
+                                    (PI.toFloat() / 2f))
+                        )
+                    else -> Color.White.copy(alpha = 0.16f * sinT)
+                }
+                drawRect(
+                    color = shade,
+                    topLeft = Offset(destX, destY),
+                    size = Size(destW, destH)
+                )
+                // Escurecimento junto da dobra.
+                drawRect(
+                    color = Color.Black.copy(
+                        alpha = 0.20f * (1f - cosT.absoluteValue)
+                    ),
+                    topLeft = Offset(destX, destY),
+                    size = Size(destW, destH)
+                )
+            }
+        }
+        // Textura de papel sobre a folha.
+        val step = 7.dp.toPx()
+        var tx = dx + step
+        while (tx < dx + dw) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.045f * o),
+                start = Offset(tx, dy),
+                end = Offset(tx, dy + dh),
+                strokeWidth = 1f
             )
+            tx += step
+        }
+    }
+} else {
+    Image(
+        bitmap = bmp.asImageBitmap(),
+        contentDescription = label,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer(
+                scaleX = scale,
+                scaleY = scale,
+                translationX = offset.x,
+                translationY = offset.y
+            )
+    )
+}
+            }
             failed -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(horizontal = 24.dp)
