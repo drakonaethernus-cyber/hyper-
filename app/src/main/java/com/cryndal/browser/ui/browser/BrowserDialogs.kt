@@ -8,6 +8,8 @@
 
 package com.cryndal.browser.ui.browser
 
+import kotlin.math.absoluteValue
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -50,6 +52,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -278,7 +283,7 @@ fun MediaPickerSheet(
         )
     }
     var queuedUrls by remember(pageUrl) { mutableStateOf(setOf<String>()) }
-    var previewItem by remember(pageUrl) { mutableStateOf<MediaCandidate?>(null) }
+    var previewIndex by remember(pageUrl) { mutableStateOf<Int?>(null) }
 
     fun triggerDownload(item: MediaCandidate) {
         queuedUrls = queuedUrls + item.url
@@ -453,7 +458,7 @@ fun MediaPickerSheet(
                                     referer = pageUrl,
                                     userAgent = userAgent,
                                     isQueued = m.url in queuedUrls,
-                                    onPreview = { previewItem = m },
+                                    onPreview = { previewIndex = photos.indexOf(m).coerceAtLeast(0) },
                                     onDownload = { triggerDownload(m) }
                                 )
                             }
@@ -513,14 +518,15 @@ fun MediaPickerSheet(
         }
     }
 
-    previewItem?.let { item ->
+    previewIndex?.let { index ->
         MediaPhotoPreview(
-            item = item,
+            items = photos,
+            initialIndex = index,
             referer = pageUrl,
             userAgent = userAgent,
-            isQueued = item.url in queuedUrls,
-            onDownload = { triggerDownload(item) },
-            onDismiss = { previewItem = null }
+            queuedUrls = queuedUrls,
+            onDownload = { triggerDownload(it) },
+            onDismiss = { previewIndex = null }
         )
     }
 }
@@ -830,36 +836,22 @@ private fun MediaPhotoCard(
 
 @Composable
 private fun MediaPhotoPreview(
-    item: MediaCandidate,
+    items: List<MediaCandidate>,
+    initialIndex: Int,
     referer: String,
     userAgent: String,
-    isQueued: Boolean,
-    onDownload: () -> Unit,
+    queuedUrls: Set<String>,
+    onDownload: (MediaCandidate) -> Unit,
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val label = MediaFinder.titleFor("photo", item.label)
-    var retry by remember(item.url) { mutableIntStateOf(0) }
-    var bitmap by remember(item.url) {
-        mutableStateOf(MediaThumbCache.previewCache.get(item.url))
-    }
-    var failed by remember(item.url) { mutableStateOf(false) }
-    var scale by remember(item.url) { mutableFloatStateOf(1f) }
-    var offset by remember(item.url) { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(item.url, retry) {
-        if (bitmap == null) {
-            failed = false
-            val bmp = withContext(Dispatchers.IO) {
-                loadMediaBitmap(item.url, referer, userAgent, maxDim = 1800)
-            }
-            if (bmp != null) {
-                MediaThumbCache.previewCache.put(item.url, bmp)
-                bitmap = bmp
-            } else {
-                failed = true
-            }
-        }
-    }
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
+        pageCount = { items.size.coerceAtLeast(1) }
+    )
+    var zoomed by remember { mutableStateOf(false) }
+    val current = items.getOrNull(pagerState.currentPage) ?: return
+    val label = MediaFinder.titleFor("photo", current.label)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -881,10 +873,16 @@ private fun MediaPhotoPreview(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDownload) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${items.size}",
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                    IconButton(onClick = { onDownload(current) }) {
                         Icon(
                             painter = painterResource(
-                                if (isQueued) R.drawable.ic_check else R.drawable.ic_download
+                                if (current.url in queuedUrls) R.drawable.ic_check else R.drawable.ic_download
                             ),
                             contentDescription = Lang.t("ডাউনলোড"),
                             tint = cs.primary
@@ -898,76 +896,156 @@ private fun MediaPhotoPreview(
                         )
                     }
                 }
-                Box(
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !zoomed,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val bmp = bitmap ?: MediaThumbCache.cache.get(item.url)
-                    when {
-                        bmp != null -> Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = label,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .pointerInput(item.url) {
-                                    detectTransformGestures { _, pan, zoom, _ ->
-                                        scale = (scale * zoom).coerceIn(1f, 5f)
-                                        offset = if (scale <= 1f) Offset.Zero else offset + pan
-                                    }
-                                }
-                                .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
-                                    translationX = offset.x,
-                                    translationY = offset.y
+                        .weight(1f)
+                ) { page ->
+                    // Efeito de página virando: a página gira em torno da
+                    // borda oposta ao arrasto, com sombra e leve redução,
+                    // acompanhando o dedo. Aproximação fluida do papel
+                    // curvado, sem custo de desenho por pixel.
+                    val offset = ((pagerState.currentPage - page) +
+                        pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val turn = offset.absoluteValue
+                                rotationY = -offset * 55f
+                                transformOrigin = TransformOrigin(
+                                    pivotFractionX = if (offset > 0f) 1f else 0f,
+                                    pivotFractionY = 0.5f
                                 )
-                        )
-                        failed -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 24.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_image),
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.6f),
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = Lang.t("ছবি লোড করা যায়নি"),
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
-                            TextButton(onClick = { retry++ }) {
-                                Text(Lang.t("আবার চেষ্টা করুন"), color = cs.primary)
+                                cameraDistance = 18f * density
+                                scaleX = 1f - turn * 0.06f
+                                scaleY = 1f - turn * 0.03f
+                                shadowElevation = turn * 28f
+                                alpha = 1f - turn * 0.25f
                             }
-                        }
-                        else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = cs.primary)
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = Lang.t("ছবি লোড হচ্ছে…"),
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                    if (bitmap == null && !failed && bmp != null) {
-                        CircularProgressIndicator(
-                            color = cs.primary,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(18.dp)
-                                .size(26.dp),
-                            strokeWidth = 3.dp
+                    ) {
+                        MediaPhotoPage(
+                            item = items[page],
+                            referer = referer,
+                            userAgent = userAgent,
+                            isCurrent = page == pagerState.currentPage,
+                            onZoomedChange = { if (page == pagerState.currentPage) zoomed = it }
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MediaPhotoPage(
+    item: MediaCandidate,
+    referer: String,
+    userAgent: String,
+    isCurrent: Boolean,
+    onZoomedChange: (Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val label = MediaFinder.titleFor("photo", item.label)
+    var retry by remember(item.url) { mutableIntStateOf(0) }
+    var bitmap by remember(item.url) {
+        mutableStateOf(MediaThumbCache.previewCache.get(item.url))
+    }
+    var failed by remember(item.url) { mutableStateOf(false) }
+    var scale by remember(item.url) { mutableFloatStateOf(1f) }
+    var offset by remember(item.url) { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
+    LaunchedEffect(item.url, retry) {
+        if (bitmap == null) {
+            failed = false
+            val bmp = withContext(Dispatchers.IO) {
+                loadMediaBitmap(item.url, referer, userAgent, maxDim = 1800)
+            }
+            if (bmp != null) {
+                MediaThumbCache.previewCache.put(item.url, bmp)
+                bitmap = bmp
+            } else {
+                failed = true
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        val bmp = bitmap ?: MediaThumbCache.cache.get(item.url)
+        when {
+            bmp != null -> Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = label,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(item.url, isCurrent) {
+                        if (!isCurrent) return@pointerInput
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 5f)
+                            offset = if (scale <= 1f) Offset.Zero else offset + pan
+                            onZoomedChange(scale > 1.01f)
+                        }
+                    }
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+            )
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_image),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(40.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = Lang.t("ছবি লোড করা যায়নি"),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+                TextButton(onClick = { retry++ }) {
+                    Text(Lang.t("আবার চেষ্টা করুন"), color = cs.primary)
+                }
+            }
+            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = cs.primary)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = Lang.t("ছবি লোড হচ্ছে…"),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        if (bitmap == null && !failed && bmp != null) {
+            CircularProgressIndicator(
+                color = cs.primary,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(18.dp)
+                    .size(26.dp),
+                strokeWidth = 3.dp
+            )
         }
     }
 }
