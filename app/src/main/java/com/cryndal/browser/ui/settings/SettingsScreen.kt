@@ -760,7 +760,7 @@ fun SettingsScreen(
                         SettingsRow(
                             iconRes = R.drawable.ic_shield,
                             title = Lang.t("নেটওয়ার্ক পরীক্ষা"),
-                            subtitle = "WebView & connectivity check",
+                            subtitle = "Verificação de WebView e conexão",
                             tag = "settings_network_check_row",
                             onClick = {
                                 val wvVer = try {
