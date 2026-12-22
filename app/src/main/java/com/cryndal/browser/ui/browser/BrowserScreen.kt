@@ -1790,10 +1790,7 @@ fun BrowserScreen(
             userAgent = viewModel.mediaUserAgent(),
             items = items,
             onDownload = { m -> viewModel.downloadMediaCandidate(m) },
-            onPlay = { m ->
-                viewModel.dismissMediaPicker()
-                viewModel.openPlayer(m.url, m.label)
-            },
+            onPlay = { m -> viewModel.playMediaCandidate(m) },
             onRescan = { viewModel.requestDownloadMedia() },
             onDismiss = viewModel::dismissMediaPicker
         )

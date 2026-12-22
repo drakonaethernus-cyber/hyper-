@@ -271,7 +271,7 @@ fun MediaPickerSheet(
     val videos = remember(items) {
         items.filter {
             val k = MediaFinder.normalizeKind(it.kind, it.url)
-            k == "video" || k == "stream"
+            k == "video" || k == "stream" || k == "episode"
         }
     }
     val photoInfos = remember(items) {

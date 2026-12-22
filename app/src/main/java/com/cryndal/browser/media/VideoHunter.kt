@@ -168,18 +168,50 @@ object VideoHunter {
 })();"""
 
     const val AUTOPLAY_JS = """(function(){
+ function bad(t){return /(anuncio|anúncio|\bads?\b|aposta|bet|casino|premio|prêmio|\bvip\b|download|baixar|login|entrar|cadastro)/.test(t);}
+ function visible(el){try{var r=el.getBoundingClientRect();var st=getComputedStyle(el);
+   return r.width>20&&r.height>14&&st.display!=='none'&&st.visibility!=='hidden';}catch(e){return false;}}
+ function score(el){var t=((el.textContent||'')+' '+(el.className||'')+' '+(el.id||'')+' '+(el.getAttribute&&el.getAttribute('aria-label')||'')).toLowerCase();
+   if(bad(t))return -1;
+   if(/(servidor|server)[^0-9]{0,3}0?1\b/.test(t))return 120;
+   if(/legendado|dublado/.test(t))return 95;
+   if(/assistir agora|assistir|reproduzir|watch now/.test(t))return 85;
+   if(/(vjs-big-play|jw-icon-display|plyr__control--overlaid|big-play|play-button|btn-play|player-play)/.test(t))return 80;
+   if(/servidor|server/.test(t))return 65;
+   if(/^\s*play\s*$/.test((el.textContent||'').toLowerCase()))return 55;
+   return 0;}
+ function act(doc){try{
+   var els=[].slice.call(doc.querySelectorAll('button,a,[role=button],[class*=server],[class*=servidor],[id*=server],[id*=servidor],[class*=play]'));
+   els=els.filter(function(el){return visible(el)&&score(el)>=55&&!(el.dataset&&el.dataset.hyperClicked);});
+   els.sort(function(a,b){return score(b)-score(a);});
+   for(var i=0;i<els.length&&i<2;i++){try{if(els[i].dataset)els[i].dataset.hyperClicked='1';els[i].click();}catch(e){}}
+   doc.querySelectorAll('video').forEach(function(v){try{v.muted=true;v.playsInline=true;var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});
+   doc.querySelectorAll('iframe').forEach(function(f){try{if(f.contentDocument)act(f.contentDocument);}catch(e){}});
+ }catch(e){}}
+ act(document);
+})();"""
+
+    // Links de episódio numa página de lista: o resolvedor parte daqui,
+    // não só da página do episódio já aberta.
+    const val EPISODE_JS = """(function(){
  try{
-  var words=['servidor 01','server 01','servidor 1','server 1','assistir','play','reproduzir','watch now'];
-  var els=[].slice.call(document.querySelectorAll('button,a,[role=button],.play,.server,.servidor,[class*=server],[class*=servidor],[id*=server],[id*=servidor]'));
-  els.sort(function(a,b){
-    function sc(el){var t=((el.textContent||'')+' '+(el.className||'')+' '+(el.id||'')).toLowerCase();
-      for(var i=0;i<words.length;i++)if(t.indexOf(words[i])>=0)return 100-i;return 0;}
-    return sc(b)-sc(a);});
-  for(var i=0;i<els.length&&i<4;i++){try{els[i].click();}catch(e){}}
-  document.querySelectorAll('video').forEach(function(v){try{v.muted=true;v.playsInline=true;var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});
-  document.querySelectorAll('iframe').forEach(function(f){try{
-    var d=f.contentDocument;if(d)d.querySelectorAll('video').forEach(function(v){try{v.muted=true;var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});
-  }catch(e){}});
- }catch(e){}
+  var out=[],seen={};
+  var els=document.querySelectorAll('a[href],[data-href],[data-url]');
+  for(var i=0;i<els.length;i++){var el=els[i];
+   var href=el.href||el.getAttribute('data-href')||el.getAttribute('data-url')||'';
+   if(!/^https?:/i.test(href))continue;
+   var clean=href.split('#')[0];
+   if(clean===location.href.split('#')[0]||seen[clean])continue;
+   var text=((el.textContent||'')+' '+(el.getAttribute('title')||'')).replace(/\s+/g,' ').trim();
+   var hay=(text+' '+clean).toLowerCase();
+   var m=hay.match(/(?:episodio|episódio|episode|capitulo|capítulo|ep)[^0-9]{0,4}(\d{1,4})/);
+   if(!m)continue;
+   if(/(login|entrar|registr|sign|download|baixar|anuncio|ads)/.test(hay))continue;
+   seen[clean]=1;
+   out.push({u:clean,t:text.slice(0,80),n:parseInt(m[1],10)});
+  }
+  out.sort(function(a,b){return a.n-b.n;});
+  return JSON.stringify(out.slice(0,120));
+ }catch(e){return '[]';}
 })();"""
 }

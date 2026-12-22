@@ -360,11 +360,13 @@ object MediaFinder {
             "audio" -> "audio"
             "photo", "image" -> "photo"
             "file", "doc" -> "file"
+            "episode" -> "episode"
             else -> classifyUrl(url) ?: "file"
         }
     }
 
     fun badgeFor(url: String, kind: String): String {
+        if (kind.equals("episode", true)) return "EP"
         val path = url.lowercase(Locale.US).substringBefore('?').substringBefore('#')
         val dot = path.lastIndexOf('.')
         if (dot >= 0) {
@@ -378,6 +380,7 @@ object MediaFinder {
             "video" -> "VIDEO"
             "audio" -> "AUDIO"
             "photo" -> "PHOTO"
+            "episode" -> "EP"
             else -> "FILE"
         }
     }

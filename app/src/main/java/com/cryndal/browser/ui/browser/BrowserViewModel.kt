@@ -5551,11 +5551,62 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     list.add(MediaCandidate(n.url, k, prettyUrl(n.url), ""))
                 }
             }
-            _mediaPicker.value = list
+            // Página de lista: sem vídeo ainda, mas episódios resolviveis
+            // aparecem na aba Vídeo para atravessar as camadas ao tocar.
+            wv.evaluateJavascript(VideoHunter.EPISODE_JS) { epValue ->
+                val episodes = parseEpisodeLinks(epValue)
+                if (episodes.size >= 3) {
+                    for (ep in episodes) {
+                        if (seen.add(ep.url)) list.add(ep)
+                    }
+                    VideoHunter.noteLayer(liveUrl, "lista com ${episodes.size} episódios resolviveis")
+                }
+                _mediaPicker.value = list
+            }
+        }
+    }
+
+    private fun parseEpisodeLinks(value: String?): List<MediaCandidate> {
+        val out = mutableListOf<MediaCandidate>()
+        try {
+            val text = value?.trim().orEmpty()
+            if (text.isEmpty() || text == "null") return out
+            val first = JSONTokener(text).nextValue()
+            val json = if (first is String) first else text
+            val arr = JSONArray(json)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val u = o.optString("u", "")
+                if (!u.startsWith("http")) continue
+                val n = o.optInt("n", 0)
+                val t = o.optString("t", "").trim()
+                val label = when {
+                    t.isNotEmpty() && t.length <= 40 -> t
+                    n > 0 -> "Episódio $n"
+                    else -> prettyUrl(u)
+                }
+                out.add(MediaCandidate(u, "episode", label, "", source = "episodio"))
+            }
+        } catch (_: Exception) {
+        }
+        return out.distinctBy { it.url }
+    }
+
+    fun playMediaCandidate(item: MediaCandidate) {
+        dismissMediaPicker()
+        if (item.kind == "episode") {
+            _toastEvents.tryEmit("Procurando vídeo nas camadas do episódio…")
+            resolveVideoHidden(item.url)
+        } else {
+            openPlayer(item.url, item.label)
         }
     }
 
     fun downloadMediaCandidate(item: MediaCandidate) {
+        if (item.kind == "episode") {
+            playMediaCandidate(item)
+            return
+        }
         askDownload(item.url, uaMobile, null, mediaMime(item.url, item.kind), 0L)
     }
 
@@ -5621,6 +5672,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         VideoHunter.noteLayer(pageUrl, "resolvedor escondido iniciado")
         hunterJob = viewModelScope.launch(Dispatchers.Main) {
             var hidden: WebView? = null
+            var iframeDocUrl: String? = null
+            var navigatedIframe = false
+            var navigatedEpisode = false
             try {
                 val active = activeWebView()
                 hidden = WebView(appCtx).apply {
@@ -5631,6 +5685,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     addJavascriptInterface(PlayerBridge(this), "BBPlayer")
                     webChromeClient = object : WebChromeClient() {}
                     webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val u = request?.url?.toString().orEmpty()
+                            // Resolvedor não sai para app externo nem anúncio.
+                            if (!u.startsWith("http://") && !u.startsWith("https://")) return true
+                            val host = try { Uri.parse(u).host } catch (_: Exception) { null }
+                            if (request?.isForMainFrame == true && AdBlock.isBlocked(host)) {
+                                VideoHunter.noteLayer(pageUrl, "navegação de anúncio recusada")
+                                return true
+                            }
+                            return false
+                        }
+
                         override fun shouldInterceptRequest(
                             view: WebView?,
                             request: WebResourceRequest?
@@ -5639,6 +5708,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             if (u.startsWith("http")) {
                                 noteMedia(view, u, request?.requestHeaders)
                                 VideoHunter.record(u, "rede", pageUrl)
+                                // Documento de quadro interno (servidor/player):
+                                // camada seguinte para atravessar se nada tocar.
+                                val accept = request?.requestHeaders?.get("Accept")
+                                    ?: request?.requestHeaders?.get("accept")
+                                if (request?.isForMainFrame == false &&
+                                    accept?.contains("text/html", ignoreCase = true) == true
+                                ) {
+                                    val host = try { Uri.parse(u).host } catch (_: Exception) { null }
+                                    val pageHost = try { Uri.parse(pageUrl).host } catch (_: Exception) { null }
+                                    if (!host.isNullOrEmpty() && host != pageHost && !AdBlock.isBlocked(host)) {
+                                        iframeDocUrl = u
+                                    }
+                                }
                             }
                             return null
                         }
@@ -5653,7 +5735,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 hidden.loadUrl(pageUrl)
-                val deadline = System.currentTimeMillis() + 20_000L
+                val deadline = System.currentTimeMillis() + 30_000L
+                val startedAt = System.currentTimeMillis()
                 var found: VideoHunter.Found? = null
                 while (System.currentTimeMillis() < deadline) {
                     delay(700L)
@@ -5665,6 +5748,31 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         it.kind == "stream" || it.score >= 380
                     }
                     if (found != null) break
+                    val elapsed = System.currentTimeMillis() - startedAt
+                    // Lista de episódios: entra no primeiro episódio sozinho.
+                    if (!navigatedEpisode && elapsed > 2_500L) {
+                        navigatedEpisode = true
+                        hidden.evaluateJavascript(VideoHunter.EPISODE_JS) { epValue ->
+                            val episodes = parseEpisodeLinks(epValue)
+                            val first = episodes.firstOrNull()
+                            if (episodes.size >= 3 && first != null &&
+                                VideoHunter.candidates(pageUrl).isEmpty()
+                            ) {
+                                VideoHunter.noteLayer(pageUrl, "lista -> episódio")
+                                hidden.loadUrl(first.url)
+                            }
+                        }
+                    }
+                    // Servidor em quadro interno de outra origem: abre esse
+                    // documento como página do resolvedor e clica o play lá.
+                    val iframeTarget = iframeDocUrl
+                    if (!navigatedIframe && elapsed > 6_000L && iframeTarget != null &&
+                        VideoHunter.candidates(pageUrl).isEmpty()
+                    ) {
+                        navigatedIframe = true
+                        VideoHunter.noteLayer(pageUrl, "quadro do servidor -> player")
+                        hidden.loadUrl(iframeTarget)
+                    }
                 }
                 val best = found ?: VideoHunter.candidates(pageUrl).firstOrNull()
                 if (best != null) {
