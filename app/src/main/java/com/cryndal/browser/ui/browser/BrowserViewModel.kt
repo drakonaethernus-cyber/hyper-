@@ -186,7 +186,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     companion object {
         const val HOME_ASSET = "file:///android_asset/home.html"
         const val MAX_TABS = 50
-        private const val SITES_REV = 4
+        private const val SITES_REV = 5
         private val OLD_SITE_URLS = setOf(
             "https://www.youtube.com",
             "https://en.m.wikipedia.org",
@@ -2593,15 +2593,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putString(key, arr.toString()).apply()
     }
 
-    private fun defaultSites(): List<SavedSite> = listOf(
-        SavedSite("Google", "https://www.google.com"),
-        SavedSite("Facebook", "https://m.facebook.com"),
-        SavedSite("Instagram", "https://www.instagram.com"),
-        SavedSite("Gmail", "https://mail.google.com"),
-        SavedSite("GitHub", "https://github.com"),
-        SavedSite("YouTube", "https://m.youtube.com"),
-        SavedSite("Stack Overflow", "https://stackoverflow.com"),
-        SavedSite("MDN", "https://developer.mozilla.org")
+    // Hyper: no default quick links. Only sites the user adds.
+    private fun defaultSites(): List<SavedSite> = emptyList()
+
+    private val formerDefaultSiteUrls = setOf(
+        "https://www.google.com", "https://m.facebook.com",
+        "https://www.instagram.com", "https://mail.google.com",
+        "https://github.com", "https://m.youtube.com",
+        "https://stackoverflow.com", "https://developer.mozilla.org"
     )
 
     private fun loadSitesList(): List<SavedSite> {
@@ -2613,7 +2612,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 defaultSites().toMutableList()
             }
             for (row in old) {
-                if (row.url in OLD_SITE_URLS) continue
+                if (row.url in OLD_SITE_URLS || row.url in formerDefaultSiteUrls) continue
                 if (merged.none { it.url == row.url }) merged.add(row)
             }
             saveSitesList(merged)

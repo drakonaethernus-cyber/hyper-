@@ -150,41 +150,24 @@
       <img class="logo" src="icon.webp" alt="Hyper" id="logo">
       <div>
         <h1 data-i18n="brand">Hyper</h1>
-        <p data-i18n="subtitle">Fast, private &amp; lightweight</p>
       </div>
     </div>
-    <span class="badge">v<span data-ver>3.0</span></span>
   </div>
 
   <form onsubmit="event.preventDefault();search()">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
       <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
     </svg>
-    <input id="q" type="search" data-i18n-placeholder="aiPlaceholder" placeholder="Ask anything Google AI" autocomplete="off" enterkeyhint="search">
-    <button type="submit" id="searchBtn" data-i18n="aiButton">AI Search</button>
+    <input id="q" type="search" data-i18n-placeholder="placeholder" placeholder="Pesquise no Google ou digite um endereço" autocomplete="off" enterkeyhint="search">
+    <button type="submit" id="searchBtn" data-i18n="button">Pesquisar</button>
   </form>
 
-  <div class="engines" id="engines">
-    <a href="#" class="eng active" data-eng="google_ai" data-i18n="engAi" onclick="return pickEngine(this,'google_ai')">✦ Google AI</a>
-    <a href="#" class="eng" data-eng="default" data-i18n="engDefault" onclick="return pickEngine(this,'default')">Default</a>
-    <a href="#" class="eng" data-eng="google" onclick="return pickEngine(this,'google')">Google</a>
-    <a href="#" class="eng" data-eng="duckduckgo" onclick="return pickEngine(this,'duckduckgo')">DuckDuckGo</a>
-    <a href="#" class="eng" data-eng="youtube" onclick="return pickEngine(this,'youtube')">YouTube</a>
-    <a href="#" class="eng" data-eng="wikipedia" onclick="return pickEngine(this,'wikipedia')">Wikipedia</a>
-    <a href="#" class="eng" data-eng="bing" onclick="return pickEngine(this,'bing')">Bing</a>
-  </div>
 
   <h2 data-i18n="fav">Quick Links</h2>
   <div class="tiles" id="tiles">
-    <p class="empty" id="noSites" data-i18n="emptySites">No sites yet. Tap + to add one.</p>
   </div>
 
-  <h2 data-i18n="recent">Recent Visits</h2>
-  <div class="recent" id="recent">
-    <p class="empty" id="empty" data-i18n="empty">Nothing here yet. Type above to start browsing.</p>
-  </div>
 
-  <footer data-i18n-html="footer">Hyper <b data-ver>3.0</b> · Fast, light &amp; open source</footer>
 </div>
 
 <script>
@@ -571,7 +554,7 @@
     }
   };
 
-  var SELECTED_ENGINE = "google_ai";
+  var SELECTED_ENGINE = "google";
 
   function applySurfaceVars(bg, surface, surface2, text, muted, accent, onAccent, line, dark) {
     var root = document.documentElement;
@@ -677,9 +660,8 @@
     var d = I18N[LANG] || I18N.en;
     var qEl = document.getElementById("q");
     var btn = document.getElementById("searchBtn");
-    var isAi = SELECTED_ENGINE === "google_ai";
-    if (qEl) qEl.setAttribute("placeholder", isAi ? d.aiPlaceholder : d.placeholder);
-    if (btn) btn.textContent = isAi ? d.aiButton : d.button;
+    if (qEl) qEl.setAttribute("placeholder", d.placeholder);
+    if (btn) btn.textContent = d.button;
   }
 
   readEnv();
@@ -741,13 +723,6 @@
     var items = (list && list.length) ? list : [];
     var d = I18N[LANG] || I18N.en;
     box.innerHTML = "";
-    if (!items.length) {
-      var p = document.createElement("p");
-      p.className = "empty";
-      p.id = "noSites";
-      p.textContent = d.emptySites;
-      box.appendChild(p);
-    }
     for (var i = 0; i < items.length; i++) {
       var item = items[i];
       var a = document.createElement("a");
