@@ -5749,7 +5749,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             var iframeDocUrl: String? = null
             var iframeHops = 0
             var lastIframeTarget: String? = null
-            var lastHopAt = startedAt
+            var lastHopAt = System.currentTimeMillis()
             var navigatedEpisode = false
             try {
                 val active = activeWebView()
