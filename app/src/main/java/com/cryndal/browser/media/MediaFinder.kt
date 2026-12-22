@@ -23,7 +23,24 @@ data class MediaCandidate(
     val url: String,
     val kind: String,
     val label: String,
-    val sizeText: String
+    val sizeText: String,
+    val sizeBytes: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val displayWidth: Int = 0,
+    val displayHeight: Int = 0,
+    val domIndex: Int = -1,
+    val pageTop: Int = -1,
+    val source: String = "",
+    val context: String = ""
+)
+
+data class ComicPhotoInfo(
+    val item: MediaCandidate,
+    val pageNumber: Int?,
+    val isComicPage: Boolean,
+    val isCover: Boolean,
+    val score: Int
 )
 
 object MediaFinder {
@@ -38,8 +55,8 @@ object MediaFinder {
     var out = [];
     var seen = {};
     var photoCount = 0;
-    var MAX_TOTAL = 120;
-    var MAX_PHOTOS = 65;
+    var MAX_TOTAL = 360;
+    var MAX_PHOTOS = 300;
     function skip(u){
       return !u || /^blob:|^data:|^about:|^javascript:/i.test(u) || /1x1|spacer|blank\.gif|pixel\.gif|\/favicon/i.test(u);
     }
@@ -94,7 +111,7 @@ object MediaFinder {
       }
       return best;
     }
-    function add(u, k, l, s, baseUri){
+    function add(u, k, l, s, baseUri, meta){
       if (!u) return;
       try { u = new URL(String(u).trim(), baseUri || location.href).href; } catch (e) { return; }
       if (!/^https?:\/\//i.test(u) || skip(u)) return;
@@ -109,7 +126,13 @@ object MediaFinder {
       if (!l) l = baseName(u);
       if (l.length > 72) l = l.slice(0, 72);
       var n = Number(s); if (!isFinite(n) || n < 0) n = 0;
-      out.push({u: String(u), k: String(k), l: l, s: n});
+      meta = meta || {};
+      out.push({u: String(u), k: String(k), l: l, s: n,
+        w: Number(meta.w) || 0, h: Number(meta.h) || 0,
+        dw: Number(meta.dw) || 0, dh: Number(meta.dh) || 0,
+        di: (meta.di == null ? -1 : Number(meta.di)),
+        top: (meta.top == null ? -1 : Number(meta.top)),
+        src: String(meta.src || ''), ctx: String(meta.ctx || '').slice(0, 160)});
     }
     function collectAll(root, acc){
       try {
@@ -160,6 +183,23 @@ object MediaFinder {
             if (rect && rect.width > 0 && rect.height > 0 && rect.width < 34 && rect.height < 34) continue;
           } catch (e) {}
           var imgLabel = el.getAttribute('alt') || el.getAttribute('title') || '';
+          var imgRect = null;
+          try { imgRect = el.getBoundingClientRect(); } catch (e) {}
+          var imgCtx = '';
+          try {
+            var par = el.parentElement;
+            imgCtx = [el.id || '', el.className || '',
+              par ? (par.id || '') : '', par ? (par.className || '') : '',
+              el.getAttribute('loading') || ''].join(' ');
+          } catch (e) {}
+          var imgMeta = {
+            w: el.naturalWidth || 0, h: el.naturalHeight || 0,
+            dw: imgRect ? Math.round(imgRect.width) : 0,
+            dh: imgRect ? Math.round(imgRect.height) : 0,
+            di: i,
+            top: imgRect ? Math.round(imgRect.top + (window.scrollY || 0)) : -1,
+            src: 'img', ctx: imgCtx
+          };
           var bestSrc = pickSrcset(el.getAttribute('data-srcset') || el.getAttribute('srcset')) ||
             el.getAttribute('data-original') ||
             el.getAttribute('data-lazy-src') ||
@@ -168,7 +208,7 @@ object MediaFinder {
             el.getAttribute('data-url') ||
             el.currentSrc ||
             el.getAttribute('src');
-          if (bestSrc) add(bestSrc, 'photo', imgLabel, 0, baseUri);
+          if (bestSrc) add(bestSrc, 'photo', imgLabel, 0, baseUri, imgMeta);
         } else if (tag === 'picture') {
           var pSources = el.querySelectorAll ? el.querySelectorAll('source') : [];
           for (var j = 0; j < pSources.length; j++) {
@@ -181,7 +221,7 @@ object MediaFinder {
             var k = kindFromUrl(href);
             if (k) {
               var txt = (el.textContent || '').trim();
-              add(href, k, txt || baseName(href), 0, baseUri);
+              add(href, k, txt || baseName(href), 0, baseUri, {src:'link', di:i});
             }
           }
         } else if (tag === 'meta') {
@@ -193,7 +233,7 @@ object MediaFinder {
             } else if (prop === 'og:audio' || prop === 'og:audio:url' || prop === 'og:audio:secure_url') {
               add(content, 'audio', doc.title || 'Audio', 0, baseUri);
             } else if (prop === 'og:image' || prop === 'og:image:secure_url' || prop === 'twitter:image' || prop === 'twitter:image:src') {
-              add(content, 'photo', doc.title || 'Image', 0, baseUri);
+              add(content, 'photo', doc.title || 'Image', 0, baseUri, {src:'meta', di:i});
             }
           }
         } else if (tag === 'script' && (el.getAttribute('type') || '').toLowerCase() === 'application/ld+json') {
@@ -215,7 +255,7 @@ object MediaFinder {
               if (m && m[1]) {
                 var r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
                 if (!r || (r.width >= 60 && r.height >= 60)) {
-                  add(m[1], 'photo', el.getAttribute('aria-label') || '', 0, baseUri);
+                  add(m[1], 'photo', el.getAttribute('aria-label') || '', 0, baseUri, {src:'background', di:i, dw:r?Math.round(r.width):0, dh:r?Math.round(r.height):0, ctx:(el.id||'')+' '+(el.className||'')});
                 }
               }
             }
@@ -248,7 +288,7 @@ object MediaFinder {
       }
       perf.sort(function(a, b){ return b.size - a.size; });
       for (var i = 0; i < perf.length; i++) {
-        add(perf[i].name, perf[i].k, baseName(perf[i].name), perf[i].size, location.href);
+        add(perf[i].name, perf[i].k, baseName(perf[i].name), perf[i].size, location.href, {src:'resource'});
       }
     } catch (e) {}
     return JSON.stringify(out);
@@ -362,7 +402,17 @@ object MediaFinder {
                 val sz = o.optLong("s", 0L)
                 if (u.length > 2000) continue
                 if (!u.startsWith("http://") && !u.startsWith("https://")) continue
-                out.add(MediaCandidate(u, k, l, if (sz > 0) humanSize(sz) else ""))
+                out.add(
+                    MediaCandidate(
+                        url = u, kind = k, label = l,
+                        sizeText = if (sz > 0) humanSize(sz) else "",
+                        sizeBytes = sz,
+                        width = o.optInt("w", 0), height = o.optInt("h", 0),
+                        displayWidth = o.optInt("dw", 0), displayHeight = o.optInt("dh", 0),
+                        domIndex = o.optInt("di", -1), pageTop = o.optInt("top", -1),
+                        source = o.optString("src", ""), context = o.optString("ctx", "")
+                    )
+                )
             }
         } catch (_: Exception) {
             return emptyList()
@@ -380,6 +430,182 @@ object MediaFinder {
             "stream" -> Lang.t("স্ট্রিম")
             else -> Lang.t("ফাইল")
         }
+    }
+
+
+    private fun comicStem(item: MediaCandidate): String =
+        item.url.substringBefore('?').substringBefore('#')
+            .substringAfterLast('/').lowercase(Locale.US)
+            .substringBeforeLast('.')
+
+    private fun comicDir(item: MediaCandidate): String =
+        item.url.substringBefore('?').substringBefore('#')
+            .substringBeforeLast('/', "")
+
+    private fun extractPageNumber(item: MediaCandidate): Pair<Int, String>? {
+        val stem = comicStem(item)
+        val label = item.label.lowercase(Locale.US)
+        val query = item.url.substringAfter('?', "").lowercase(Locale.US)
+        val explicit = listOf(
+            Regex("""(?:page|pagina|página|pg|p)[-_ ]?0*(\d{1,4})(?:\D|$)"""),
+            Regex("""(?:page|pagina|página|pg|p)=0*(\d{1,4})(?:\D|$)""")
+        )
+        for (rx in explicit) {
+            rx.find(stem)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let {
+                return it to stem.replace(rx, "#")
+            }
+            rx.find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let {
+                return it to "label"
+            }
+            rx.find(query)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let {
+                return it to "query"
+            }
+        }
+        // Trailing or leading number in the file name: 001.jpg, page-12,
+        // chapter_03_012, 12.webp. Reject dimensions and years.
+        val nums = Regex("""\d{1,4}""").findAll(stem).toList()
+        val candidate = nums.lastOrNull() ?: return null
+        val value = candidate.value.toIntOrNull() ?: return null
+        if (value in 1900..2100 && candidate.value.length == 4) return null
+        val before = stem.getOrNull(candidate.range.first - 1)
+        val after = stem.getOrNull(candidate.range.last + 1)
+        if (before == 'x' || after == 'x') return null
+        val template = stem.replaceRange(candidate.range, "#")
+        return value to template
+    }
+
+    private fun isCoverName(item: MediaCandidate): Boolean {
+        val text = (comicStem(item) + " " + item.label).lowercase(Locale.US)
+        return Regex("""\b(cover|capa|front[-_ ]?cover|portada)\b""").containsMatchIn(text) ||
+            extractPageNumber(item)?.first == 0
+    }
+
+    /**
+     * Orders captured photos as a comic when the page really is one, for any
+     * page count: cover first, then pages by detected number (or reading
+     * position when unnumbered), and everything that is not a comic page
+     * (banner, logo, avatar, ad, duplicate) at the end, never deleted.
+     * Signals: numeric sequence sharing a name template, portrait shape
+     * close to the group's typical ratio, real/display size, file size,
+     * position in the page and naming context.
+     */
+    fun orderComicPhotos(items: List<MediaCandidate>): List<ComicPhotoInfo> {
+        if (items.isEmpty()) return emptyList()
+        val numbers = items.associateWith { extractPageNumber(it) }
+        // Strongest numeric sequence: same folder + same name template.
+        val groups = items.filter { numbers[it] != null }
+            .groupBy { comicDir(it) + "|" + numbers[it]!!.second }
+            .values
+            .map { g -> g to g.mapNotNull { numbers[it]?.first }.distinct().size }
+            .filter { it.second >= 3 }
+            .sortedByDescending { it.second }
+        val sequenceGroup = groups.firstOrNull()?.first.orEmpty().toSet()
+        val sequenceNumbers = sequenceGroup.mapNotNull { numbers[it]?.first }
+        val sequenceReliable = sequenceGroup.size >= 3 &&
+            sequenceNumbers.distinct().size >= 3
+
+        val ratios = items.mapNotNull {
+            val w = if (it.width > 0) it.width else it.displayWidth
+            val h = if (it.height > 0) it.height else it.displayHeight
+            if (w >= 240 && h >= 320) w.toDouble() / h else null
+        }.filter { it in 0.4..1.05 }.sorted()
+        val typicalRatio = if (ratios.size >= 3) ratios[ratios.size / 2] else null
+        val sizes = items.map { it.sizeBytes }.filter { it > 0 }.sorted()
+        val typicalSize = if (sizes.size >= 3) sizes[sizes.size / 2] else 0L
+
+        val nonComicWords = listOf(
+            "banner", "logo", "avatar", "sprite", "favicon", "header", "footer",
+            "advert", "promo", "social", "share", "icon", "badge", "button",
+            "related", "recommend", "sidebar", "menu", "nav", "popup"
+        )
+        val seenStems = mutableMapOf<String, MediaCandidate>()
+        val duplicateUrls = mutableSetOf<String>()
+        for (item in items.sortedByDescending { it.sizeBytes }) {
+            val stem = comicStem(item)
+            if (stem.isBlank()) continue
+            val prev = seenStems[stem]
+            if (prev == null) seenStems[stem] = item
+            else duplicateUrls.add(item.url)
+        }
+
+        data class Scored(val info: ComicPhotoInfo, val index: Int, val sortKey: Double)
+        val scored = items.mapIndexed { index, item ->
+            val w = if (item.width > 0) item.width else item.displayWidth
+            val h = if (item.height > 0) item.height else item.displayHeight
+            val ratio = if (w > 0 && h > 0) w.toDouble() / h else null
+            val text = (comicStem(item) + " " + item.label + " " + item.context)
+                .lowercase(Locale.US)
+            var score = 0
+            if (item in sequenceGroup) score += 45
+            if (isCoverName(item)) score += 30
+            if (ratio != null) {
+                when {
+                    ratio in 0.45..0.95 && w >= 300 && h >= 400 -> score += 30
+                    ratio in 0.4..1.05 && w >= 200 && h >= 260 -> score += 16
+                    ratio > 1.8 -> score -= 45
+                    ratio > 1.25 -> score -= 22
+                    w < 160 || h < 160 -> score -= 35
+                }
+                if (typicalRatio != null && ratio in 0.4..1.05 &&
+                    kotlin.math.abs(ratio - typicalRatio) <= 0.12
+                ) score += 14
+            }
+            if (item.displayWidth >= 260 && item.displayHeight >= 340) score += 14
+            if (typicalSize > 0 && item.sizeBytes >= typicalSize / 3) score += 8
+            if (item.source == "img") score += 6
+            if (item.source == "meta" || item.source == "background") score -= 18
+            if (nonComicWords.any { it in text }) score -= 55
+            if (item.url in duplicateUrls) score -= 70
+            val page = if (sequenceReliable && item in sequenceGroup) {
+                numbers[item]?.first
+            } else if (isCoverName(item)) 0 else null
+            Scored(
+                ComicPhotoInfo(
+                    item = item,
+                    pageNumber = page,
+                    isComicPage = false,
+                    isCover = isCoverName(item),
+                    score = score
+                ),
+                index,
+                0.0
+            )
+        }
+        val comicLike = scored.count { it.info.score >= 35 }
+        val hasComic = sequenceReliable || comicLike >= 5
+        if (!hasComic) {
+            return scored.map { it.info }
+        }
+        val withComic = scored.map {
+            val comic = it.info.score >= 35 || it.info.isCover && it.info.score >= 10
+            it.copy(info = it.info.copy(isComicPage = comic))
+        }
+        // Sort key: cover 0, numbered pages by number, unnumbered comic
+        // pages interpolated by reading position between numbered ones.
+        val numbered = withComic.filter { it.info.isComicPage && it.info.pageNumber != null }
+        fun sortKey(s: Scored): Double {
+            s.info.pageNumber?.let { return it.toDouble() }
+            if (s.info.isCover) return 0.0
+            val pos = if (s.info.item.domIndex >= 0) s.info.item.domIndex else s.index
+            val before = numbered.filter {
+                (if (it.info.item.domIndex >= 0) it.info.item.domIndex else it.index) < pos
+            }.maxByOrNull { it.info.pageNumber!! }
+            val after = numbered.filter {
+                (if (it.info.item.domIndex >= 0) it.info.item.domIndex else it.index) > pos
+            }.minByOrNull { it.info.pageNumber!! }
+            return when {
+                before != null && after != null ->
+                    (before.info.pageNumber!! + after.info.pageNumber!!) / 2.0
+                before != null -> before.info.pageNumber!! + 0.5
+                after != null -> after.info.pageNumber!! - 0.5
+                else -> 100000.0 + pos
+            }
+        }
+        val comic = withComic.filter { it.info.isComicPage }
+            .sortedWith(compareBy<Scored> { sortKey(it) }.thenBy { it.index })
+        val rest = withComic.filter { !it.info.isComicPage }
+            .sortedBy { it.index }
+        return (comic + rest).map { it.info }
     }
 
     private fun humanSize(bytes: Long): String {

@@ -274,21 +274,13 @@ fun MediaPickerSheet(
             k == "video" || k == "stream"
         }
     }
-    val photos = remember(items) {
-        val raw = items.filter { MediaFinder.normalizeKind(it.kind, it.url) == "photo" }
-        val seenStems = mutableSetOf<String>()
-        val main = mutableListOf<MediaCandidate>()
-        val demoted = mutableListOf<MediaCandidate>()
-        for (item in raw) {
-            val file = item.url.substringBefore('?').substringAfterLast('/').lowercase()
-            val stem = file.substringBeforeLast('.')
-            val isSiteArt = listOf("banner", "logo", "header", "avatar", "sprite", "favicon")
-                .any { it in file }
-            val isDuplicate = stem.isNotBlank() && !seenStems.add(stem)
-            if (isSiteArt || isDuplicate) demoted.add(item) else main.add(item)
-        }
-        main + demoted
+    val photoInfos = remember(items) {
+        MediaFinder.orderComicPhotos(
+            items.filter { MediaFinder.normalizeKind(it.kind, it.url) == "photo" }
+        )
     }
+    val photos = remember(photoInfos) { photoInfos.map { it.item } }
+    val comicPageCount = remember(photoInfos) { photoInfos.count { it.isComicPage } }
     val audios = remember(items) {
         items.filter { MediaFinder.normalizeKind(it.kind, it.url) == "audio" }
     }
@@ -546,6 +538,8 @@ fun MediaPickerSheet(
     previewIndex?.let { index ->
         MediaPhotoPreview(
             items = photos,
+            pageNumbers = photoInfos.map { it.pageNumber },
+            comicPageCount = comicPageCount,
             initialIndex = index,
             referer = pageUrl,
             userAgent = userAgent,
@@ -862,6 +856,8 @@ private fun MediaPhotoCard(
 @Composable
 private fun MediaPhotoPreview(
     items: List<MediaCandidate>,
+    pageNumbers: List<Int?> = emptyList(),
+    comicPageCount: Int = 0,
     initialIndex: Int,
     referer: String,
     userAgent: String,
@@ -899,7 +895,10 @@ private fun MediaPhotoPreview(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "${pagerState.currentPage + 1} / ${items.size}",
+                        text = pageNumbers.getOrNull(pagerState.currentPage)?.let { page ->
+                            if (page == 0) "Capa · ${pagerState.currentPage + 1} / ${items.size}"
+                            else "Página $page · ${pagerState.currentPage + 1} / ${items.size}"
+                        } ?: "${pagerState.currentPage + 1} / ${items.size}",
                         color = Color.White.copy(alpha = 0.75f),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 6.dp)
