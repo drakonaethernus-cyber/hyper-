@@ -226,26 +226,7 @@
 
   function themePlayer() {
     if (document.getElementById("__hyper_player_theme")) return;
-    var title = kind === "inicial"
-      ? siteName()
-      : clean((document.querySelector("h1") || {}).textContent || document.title);
-    var nav = kind === "inicial" ? navLinks() : [];
-    var searchForm = document.querySelector(
-      "form[action*='search'], form[action*='busca'], form[role='search']");
-    var searchInput = searchForm
-      ? searchForm.querySelector("input[type='search'], input[type='text'], input:not([type])")
-      : document.querySelector("input[type='search']");
-    var searchAction = searchForm ? searchForm.action : "";
-    var searchParam = searchInput && searchInput.name ? searchInput.name : "keywords";
-    var searchHtml = kind === "inicial"
-      ? '<div class="search"><input id="__hyper_q" type="search" placeholder="Pesquisar no site…" enterkeyhint="search">' +
-        '<button id="__hyper_go" aria-label="Pesquisar">⌕</button></div>'
-      : "";
-    var navHtml = nav.length
-      ? '<div class="nav">' + nav.map(function (n) {
-          return '<a class="chip" href="' + esc(n.href) + '">' + esc(n.name) + "</a>";
-        }).join("") + "</div>"
-      : "";
+    var title = clean((document.querySelector("h1") || {}).textContent || document.title);
     var bar = document.createElement("div");
     bar.id = "__hyper_player_theme";
     bar.innerHTML =
