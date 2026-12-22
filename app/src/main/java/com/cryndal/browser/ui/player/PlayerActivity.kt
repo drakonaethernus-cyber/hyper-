@@ -1812,6 +1812,8 @@ class PlayerActivity : ComponentActivity() {
                                     if (badge.isNotEmpty()) {
                                         Text(
                                             text = "$badge ▾",
+                                            maxLines = 1,
+                                            softWrap = false,
                                             color = cs.primary,
                                             fontSize = 11.sp,
                                             fontFamily = JetBrainsMonoFamily,
@@ -1826,6 +1828,9 @@ class PlayerActivity : ComponentActivity() {
                                     if (videoCodecLabel.isNotEmpty()) {
                                         Text(
                                             text = videoCodecLabel,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
                                             color = Color.White.copy(alpha = 0.72f),
                                             fontSize = 11.sp,
                                             fontFamily = JetBrainsMonoFamily
