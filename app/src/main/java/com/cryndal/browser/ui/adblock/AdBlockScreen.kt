@@ -798,7 +798,7 @@ private fun SubscriptionRow(
     onDelete: (() -> Unit)?
 ) {
     val cs = MaterialTheme.colorScheme
-    val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+    val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
     val statusLine = when {
         sub.lastError.isNotBlank() -> sub.lastError
         sub.lastUpdatedMs > 0L -> "${sub.ruleCount} rules · ${fmt.format(Date(sub.lastUpdatedMs))}"

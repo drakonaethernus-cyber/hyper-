@@ -1868,7 +1868,7 @@ fun DownloadsSheet(
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var filterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Active, 2 = Completed
-    val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+    val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1925,7 +1925,8 @@ fun DownloadsSheet(
                     FilterChip(
                         selected = filterTab == idx,
                         onClick = { filterTab = idx },
-                        label = { Text(label, maxLines = 1) }
+                        label = { Text(label, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -2310,7 +2311,7 @@ fun SavedPagesSheet(
     onDelete: (SavedOfflinePage) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+    val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
