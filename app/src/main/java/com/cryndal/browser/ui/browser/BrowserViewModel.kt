@@ -1398,7 +1398,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 tab.pageCommittedAtMs = System.currentTimeMillis()
                 injectCosmeticAndShield(view, url)
                 injectPlayer(view)
-                scanNextEpisode(view, u)
+                scanNextEpisode(view, url!!)
                 if (prefs.getBoolean("js", true)) {
                     if (isRealPage(url)) {
                         injectNotify(view)
