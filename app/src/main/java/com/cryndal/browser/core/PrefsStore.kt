@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class DownloadRecord(
     val name: String,
@@ -31,6 +32,41 @@ object PrefsStore {
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // Hyper data schema. The previous Hyper base (EinkBro) used the same
+    // applicationId, so updating over it kept its data directory: default
+    // shared preferences, the einkbro_db Room database, hyper_* preference
+    // files and the WebView profile. The new base reads none of those
+    // formats. On the first open with schema < 1 we deliberately discard
+    // exactly those legacy artifacts, once, and record the schema. Data
+    // created by the new base (this preferences file) is never touched,
+    // and the WebView profile is only discarded when legacy markers are
+    // present and no new-base data exists yet (a true base-change update).
+    private const val KEY_SCHEMA = "hyper_schema_version"
+    private const val SCHEMA_VERSION = 1
+
+    fun migrateLegacyData(context: Context) {
+        val p = prefs(context)
+        if (p.getInt(KEY_SCHEMA, 0) >= SCHEMA_VERSION) return
+        val dataDir = context.dataDir
+        val prefsDir = File(dataDir, "shared_prefs")
+        val legacyPrefs = listOf(
+            "${context.packageName}_preferences.xml",
+            "hyper_downloads.xml", "hyper_drive_sync.xml",
+            "hyper_room.xml", "hyper_web_cleaner.xml", "hyper_home.xml"
+        ).map { File(prefsDir, it) }.filter { it.exists() }
+        val legacyDb = listOf("einkbro_db", "einkbro_db-wal", "einkbro_db-shm", "einkbro_db-journal")
+            .map { File(File(dataDir, "databases"), it) }.filter { it.exists() }
+        val hasLegacy = legacyPrefs.isNotEmpty() || legacyDb.isNotEmpty()
+        val hasNewBaseData = p.all.isNotEmpty()
+        legacyPrefs.forEach { it.delete() }
+        legacyDb.forEach { it.delete() }
+        if (hasLegacy && !hasNewBaseData) {
+            File(dataDir, "app_webview").deleteRecursively()
+            File(dataDir, "cache").deleteRecursively()
+        }
+        p.edit().putInt(KEY_SCHEMA, SCHEMA_VERSION).apply()
+    }
 
     private val _records = MutableStateFlow<List<DownloadRecord>>(emptyList())
     val records: StateFlow<List<DownloadRecord>> = _records.asStateFlow()

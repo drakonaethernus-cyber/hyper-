@@ -23,6 +23,7 @@ import com.cryndal.browser.security.Backup
 class HyperApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        PrefsStore.migrateLegacyData(this)
         Backup.applyPendingWebViewRestore(this)
         Trace.init(this)
         Lang.init(this, PrefsStore.prefs(this))
