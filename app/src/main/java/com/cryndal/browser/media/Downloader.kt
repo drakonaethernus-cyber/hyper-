@@ -9,6 +9,7 @@
 package com.cryndal.browser.media
 
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -958,6 +959,7 @@ object Downloader {
         }
 
         try {
+            task.name = versionedHyperName(ctx, temp, task)
             val record = publishFile(ctx, temp, task.name, task.mime, task.folder)
             if (record != null) {
                 try { temp.delete() } catch (_: Exception) {}
@@ -992,6 +994,32 @@ object Downloader {
             _lastError.value = msg
             try { Notify.fail(ctx, task.name, msg) } catch (_: Throwable) {}
             toast(ctx, msg)
+        }
+    }
+
+
+    /**
+     * APK do próprio Hyper salva com a versão real do manifesto:
+     * hyper-vX.Y.Z.apk. Nome único em repetição fica com a publicação
+     * no destino escolhido ou Downloads do sistema.
+     */
+    private fun versionedHyperName(ctx: Context, temp: File, task: Task): String {
+        if (!task.name.endsWith(".apk", true)) return task.name
+        return try {
+            @Suppress("DEPRECATION")
+            val info = ctx.packageManager.getPackageArchiveInfo(
+                temp.absolutePath,
+                PackageManager.GET_META_DATA
+            )
+            if (info?.packageName != "com.hyper.browser") return task.name
+            val version = info.versionName?.trim()
+                ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                ?.takeIf { it.isNotBlank() }
+                ?: return task.name
+            "hyper-v$version.apk"
+        } catch (e: Throwable) {
+            CrashLog.record(ctx, "download-versao-apk", e)
+            task.name
         }
     }
 
