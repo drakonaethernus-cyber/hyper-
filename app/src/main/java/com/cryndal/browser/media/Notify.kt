@@ -126,7 +126,7 @@ object Notify {
             } else {
                 Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
             }
-            val cleanTitle = title.trim().ifEmpty { originHost.ifEmpty { "Cryndal Browser" } }
+            val cleanTitle = title.trim().ifEmpty { originHost.ifEmpty { "Hyper" } }
             val cleanBody = body.trim()
             b.setSmallIcon(R.drawable.ic_notifications)
                 .setContentTitle(cleanTitle)
@@ -161,7 +161,7 @@ object Notify {
         manager(context)
         return builder(context)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Cryndal Browser")
+            .setContentTitle("Hyper")
             .setContentText(Lang.t("ডাউনলোড"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)

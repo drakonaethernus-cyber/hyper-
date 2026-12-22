@@ -494,7 +494,7 @@ fun ProfileScreen(
                 showCreateBackupDialog = false
                 onPrepareBackup()
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                createBackupLauncher.launch("cryndal-backup-$stamp.cryndal")
+                createBackupLauncher.launch("hyper-backup-$stamp.cryndal")
             }
         )
     }

@@ -481,8 +481,8 @@ object Downloader {
     private fun isAppUpdate(url: String?, name: String?): Boolean {
         val u = url?.lowercase(Locale.US).orEmpty()
         val n = name?.lowercase(Locale.US).orEmpty()
-        val ourRepo = "/cryndal-browser/" in u && u.endsWith(".apk")
-        val ourFile = (n.startsWith("cryndalbrowser-") || n.startsWith("skyblebrowser-")) && n.endsWith(".apk")
+        val ourRepo = "/hyper-/" in u && u.endsWith(".apk")
+        val ourFile = (n.startsWith("hyperbrowser-") || n.startsWith("hyper-") || n.startsWith("skyblebrowser-")) && n.endsWith(".apk")
         return ourRepo || ourFile
     }
 

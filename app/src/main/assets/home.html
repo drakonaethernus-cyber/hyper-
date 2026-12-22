@@ -713,10 +713,10 @@
       return;
     }
     if (SELECTED_ENGINE !== "default") {
-      location.href = "cryndal://search?engine=" + encodeURIComponent(SELECTED_ENGINE) + "&q=" + encodeURIComponent(q);
+      location.href = "hyper://search?engine=" + encodeURIComponent(SELECTED_ENGINE) + "&q=" + encodeURIComponent(q);
       return;
     }
-    location.href = "cryndal://search?q=" + encodeURIComponent(q);
+    location.href = "hyper://search?q=" + encodeURIComponent(q);
   }
 
   function fitNames(box) {

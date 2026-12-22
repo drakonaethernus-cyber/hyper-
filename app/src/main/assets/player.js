@@ -11,7 +11,7 @@
  * the Cryndal logo are trademarks of Cryndal Software.
  */
 
-/* Cryndal Browser — পেজে ভিডিও চলা শুরু হলে বা ফুলস্ক্রিন হলে অ্যাপের নিজের প্লেয়ারে নিয়ে যায়। */
+/* Hyper — পেজে ভিডিও চলা শুরু হলে বা ফুলস্ক্রিন হলে অ্যাপের নিজের প্লেয়ারে নিয়ে যায়। */
 (function () {
   if (window.__bbPlayerOn) {
     if (window.__bbScanVideos && !window.__bbPlayerDisabled) window.__bbScanVideos();

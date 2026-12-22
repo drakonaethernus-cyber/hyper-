@@ -122,7 +122,7 @@ object Muxer {
         var af: File? = null
         var mf: File? = null
         try {
-            vf = File.createTempFile("cryndal-v", ".mp4", ctx.cacheDir)
+            vf = File.createTempFile("hyper-v", ".mp4", ctx.cacheDir)
             task.phase = Lang.t("ভিডিও নামছে")
             Downloader.publishSnapshots()
             val good = Tube.goodLink(id, Tube.itagOf(row.url))
@@ -132,7 +132,7 @@ object Muxer {
             )
 
             if (row.audioUrl.isNotEmpty()) {
-                af = File.createTempFile("cryndal-a", ".m4a", ctx.cacheDir)
+                af = File.createTempFile("hyper-a", ".m4a", ctx.cacheDir)
                 task.phase = Lang.t("আওয়াজ নামছে")
                 Downloader.publishSnapshots()
                 val goodAudio = Tube.goodLink(id, Tube.itagOf(row.audioUrl))
@@ -143,7 +143,7 @@ object Muxer {
             }
             if (task.stop) throw Exception("stop")
 
-            mf = File.createTempFile("cryndal-m", ".mp4", ctx.cacheDir)
+            mf = File.createTempFile("hyper-m", ".mp4", ctx.cacheDir)
             if (af != null) {
                 task.phase = Lang.t("ছবি আর আওয়াজ জোড়া লাগছে")
                 Notify.tick(ctx, task)

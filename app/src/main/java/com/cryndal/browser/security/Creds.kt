@@ -426,7 +426,7 @@ object Creds {
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         val enc = cipher.doFinal(plainBytes)
         val wrap = JSONObject().apply {
-            put("app", "cryndal-browser")
+            put("app", "hyper-browser")
             put("kind", kind)
             put("v", 2)
             put("cipher", "AES-256-GCM")
@@ -449,7 +449,8 @@ object Creds {
         while (input.read(tmp).also { n = it } != -1) buf.write(tmp, 0, n)
         val text = String(buf.toByteArray(), StandardCharsets.UTF_8)
         val wrap = JSONObject(JSONTokener(text))
-        if (wrap.optString("app", "") != "cryndal-browser") {
+        val appTag = wrap.optString("app", "")
+        if (appTag != "hyper-browser" && appTag != "cryndal-browser") {
             throw IllegalArgumentException("unknown backup format")
         }
         val ver = (wrap.opt("v") as? Number)?.toInt() ?: 0

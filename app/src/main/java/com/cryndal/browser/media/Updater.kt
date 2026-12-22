@@ -28,11 +28,11 @@ data class UpdateCheckResult(
 )
 
 object Updater {
-    private const val REPO = "https://github.com/cryndal-software/cryndal-browser"
+    private const val REPO = "https://github.com/drakonaethernus-cyber/hyper-"
     const val RELEASES = "$REPO/releases/latest"
-    private const val API_LATEST = "https://api.github.com/repos/cryndal-software/cryndal-browser/releases/latest"
+    private const val API_LATEST = "https://api.github.com/repos/drakonaethernus-cyber/hyper-/releases/latest"
     private const val ATOM = "$REPO/releases.atom"
-    private const val UA = "CryndalBrowser-Updater/1.0 (Android)"
+    private const val UA = "Hyper-Updater/1.0 (Android)"
     private const val EVERY = 60L * 60 * 1000
 
     private val TAG = Pattern.compile("releases/tag/([A-Za-z0-9._-]+)")

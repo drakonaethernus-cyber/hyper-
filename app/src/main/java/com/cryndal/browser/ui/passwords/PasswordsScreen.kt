@@ -257,7 +257,7 @@ fun PasswordsScreen(
                                     text = { Text(Lang.t("শুধু পাসওয়ার্ডের ব্যাকআপ")) },
                                     onClick = {
                                         showMoreMenu = false
-                                        backupCreateLauncher.launch("cryndal-passwords.cryndalpass")
+                                        backupCreateLauncher.launch("hyper-passwords.cryndalpass")
                                     }
                                 )
                                 DropdownMenuItem(

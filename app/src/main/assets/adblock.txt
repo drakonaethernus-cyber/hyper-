@@ -1,4 +1,4 @@
-# Cryndal Browser ad and tracker blocklist (bare hostnames, one per line).
+# Hyper ad and tracker blocklist (bare hostnames, one per line).
 # Sources: AdAway hosts, StevenBlack hosts, 1Hosts Lite, KADhosts; fetched 2026-11-15.
 0ce3c-1fd43.api.pushwoosh.com
 0n.click

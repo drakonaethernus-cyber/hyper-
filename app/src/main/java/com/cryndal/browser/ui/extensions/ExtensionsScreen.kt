@@ -422,7 +422,7 @@ fun ExtensionsScreen(
                                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                                     connectTimeout = 10000
                                     readTimeout = 12000
-                                    setRequestProperty("User-Agent", "CryndalBrowser/3.0")
+                                    setRequestProperty("User-Agent", "HyperBrowser/3.0")
                                 }
                                 val code = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
                                 val parsed = ExtensionsEngine.parseUserScript(code, urlStr)

@@ -292,7 +292,7 @@ fun MediaPickerSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_download),
+                            painter = painterResource(R.drawable.ic_play_circle),
                             contentDescription = null,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
@@ -586,7 +586,7 @@ private fun MediaAudioVideoCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onDownload)
+                .clickable(onClick = if (canPlay) onPlay else onDownload)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -633,28 +633,29 @@ private fun MediaAudioVideoCard(
                 }
             }
             if (canPlay) {
-                IconButton(onClick = onPlay) {
+                IconButton(onClick = onDownload, modifier = Modifier.size(36.dp)) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_play_arrow),
-                        contentDescription = Lang.t("প্লে"),
-                        tint = cs.primary
+                        painter = painterResource(if (isQueued) R.drawable.ic_check else R.drawable.ic_download),
+                        contentDescription = Lang.t("ডাউনলোড"),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
             Surface(
                 shape = CircleShape,
-                color = if (isQueued) cs.secondaryContainer else cs.primaryContainer,
+                color = cs.primary,
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDownload)
+                    .clickable(onClick = if (canPlay) onPlay else onDownload)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        painter = painterResource(if (isQueued) R.drawable.ic_check else R.drawable.ic_download),
-                        contentDescription = Lang.t("ডাউনলোড"),
-                        tint = if (isQueued) cs.onSecondaryContainer else cs.onPrimaryContainer,
-                        modifier = Modifier.size(19.dp)
+                        painter = painterResource(if (canPlay) R.drawable.ic_play_arrow else if (isQueued) R.drawable.ic_check else R.drawable.ic_download),
+                        contentDescription = if (canPlay) Lang.t("প্লে") else Lang.t("ডাউনলোড"),
+                        tint = cs.onPrimary,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -2076,7 +2077,7 @@ fun QrScannerDialog(
 @Composable
 fun AddToHomeChoiceDialog(
     onPinToLauncher: () -> Unit,
-    onAddToCryndalGrid: () -> Unit,
+    onAddToHyperGrid: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -2087,9 +2088,9 @@ fun AddToHomeChoiceDialog(
                 SheetAction("Pin shortcut to phone home screen") {
                     onPinToLauncher()
                 }
-                SheetAction("Pin to Cryndal speed dial grid") {
+                SheetAction("Pin to Hyper speed dial grid") {
                     onDismiss()
-                    onAddToCryndalGrid()
+                    onAddToHyperGrid()
                 }
             }
         },

@@ -292,7 +292,7 @@ object AdBlock {
         val e = engine
         if (!pageUrl.isNullOrBlank()) {
             val pl = pageUrl.lowercase(Locale.US)
-            if (pl.startsWith("file:///android_asset/") || pl.startsWith("cryndal://") || pl.startsWith("about:")) {
+            if (pl.startsWith("file:///android_asset/") || pl.startsWith("hyper://") || pl.startsWith("about:")) {
                 return AdBlockDecision(false, "Internal page", isException = true)
             }
         }
@@ -1226,7 +1226,7 @@ object AdBlock {
             connectTimeout = 12_000
             readTimeout = 20_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "CryndalBrowser/3.1 FilterUpdater")
+            setRequestProperty("User-Agent", "HyperBrowser/3.1 FilterUpdater")
         }
         try {
             val code = conn.responseCode

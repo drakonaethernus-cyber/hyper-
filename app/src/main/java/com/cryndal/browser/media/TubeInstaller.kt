@@ -25,7 +25,7 @@ object TubeInstaller {
     private const val RELEASES_LATEST = "$REPO/releases/latest"
     private const val API_LATEST = "https://api.github.com/repos/cryndal-software/cryndal-tube/releases/latest"
     private const val ATOM = "$REPO/releases.atom"
-    private const val UA = "CryndalBrowser-TubeInstaller/1.0 (Android)"
+    private const val UA = "Hyper-TubeInstaller/1.0 (Android)"
     private const val MAX_REDIRECTS = 6
     private const val MIN_APK_BYTES = 50_000L
 
@@ -53,8 +53,8 @@ object TubeInstaller {
         isCancelled: () -> Boolean,
         onProgress: (downloaded: Long, total: Long) -> Unit
     ): File? {
-        val targetFile = File(context.cacheDir, "cryndal-tube-latest.apk")
-        val partFile = File(context.cacheDir, "cryndal-tube-latest.apk.part")
+        val targetFile = File(context.cacheDir, "hyper-tube-latest.apk")
+        val partFile = File(context.cacheDir, "hyper-tube-latest.apk.part")
         if (partFile.exists()) partFile.delete()
 
         var cn: HttpURLConnection? = null

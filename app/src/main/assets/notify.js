@@ -11,7 +11,7 @@
  * logo are trademarks of Cryndal Software.
  */
 
-/* Cryndal Browser — Website Notifications API bridge (Notification + Permissions + ServiceWorker) */
+/* Hyper — Website Notifications API bridge (Notification + Permissions + ServiceWorker) */
 (function () {
   if (window.__bbNotifyReady) return;
   window.__bbNotifyReady = true;

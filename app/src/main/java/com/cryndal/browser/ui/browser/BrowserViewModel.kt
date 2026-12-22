@@ -86,7 +86,7 @@ import com.cryndal.browser.ai.AiConfigState
 import com.cryndal.browser.ai.AiMessage
 import com.cryndal.browser.ai.AiRepository
 import com.cryndal.browser.ai.AiThinkingLevel
-import com.cryndal.browser.ai.CryndalAiRepository
+import com.cryndal.browser.ai.HyperAiRepository
 import com.cryndal.browser.ai.CustomApiProvider
 import com.cryndal.browser.core.AdBlock
 import com.cryndal.browser.core.AdBlockDecision
@@ -408,14 +408,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val pageStats: StateFlow<PageStatsData?> = _pageStats.asStateFlow()
 
     private val tabNetworkLogs = ConcurrentHashMap<String, MutableList<NetworkLogEntry>>()
-    private val aiRepository: AiRepository = CryndalAiRepository()
+    private val aiRepository: AiRepository = HyperAiRepository()
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsChunks: List<String> = emptyList()
     private var ttsIndex = 0
     private var pendingTtsSpeak = false
 
-    private val _themeMode = MutableStateFlow(prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK)
+    private val _themeMode = MutableStateFlow(prefs.getString("theme", ThemeMode.DEFAULT) ?: ThemeMode.DEFAULT)
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
     private val _materialYou = MutableStateFlow(prefs.getBoolean("materialyou", false))
@@ -755,7 +755,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun onSettingsUpdated() {
         Lang.init(appCtx, prefs)
-        _themeMode.value = prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK
+        _themeMode.value = prefs.getString("theme", ThemeMode.DEFAULT) ?: ThemeMode.DEFAULT
         _forceDark.value = _themeMode.value == ThemeMode.FORCE
         _materialYou.value = prefs.getBoolean("materialyou", false)
         _adBlockEnabled.value = prefs.getBoolean("adblock", true)
@@ -881,7 +881,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             ?: holders.first()
         h.webView?.let { return it }
 
-        val web = CryndalWebView(context).apply {
+        val web = HyperWebView(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             try {
                 setBackgroundColor(android.graphics.Color.parseColor("#${themeHex.bgHex}"))
@@ -1040,12 +1040,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
             val uri = request?.url ?: return false
             val u = uri.toString()
-            if (u.startsWith("cryndal://reload")) {
+            if (u.startsWith("hyper://reload")) {
                 val target = tab.lastErrorUrl ?: tab.lastGood
                 target?.let { view?.loadUrl(it) } ?: view?.loadUrl(homeUrl())
                 return true
             }
-            if (u.startsWith("cryndal://search")) {
+            if (u.startsWith("hyper://search")) {
                 val q = uri.getQueryParameter("q").orEmpty()
                 val eng = uri.getQueryParameter("engine")
                 if (q.isNotEmpty()) {
@@ -1332,7 +1332,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             detail: RenderProcessGoneDetail?
         ): Boolean {
             val crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail?.didCrash() == true
-            Log.w("CryndalWebView", "WebView render process gone (crashed=$crashed) for tab=${tab.id}")
+            Log.w("HyperWebView", "WebView render process gone (crashed=$crashed) for tab=${tab.id}")
             if (tab.webView === view) {
                 tab.webView = null
             }
@@ -1707,7 +1707,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             "<p>$bodyText</p>" +
             (if (info.isNotEmpty()) "<code>${info.replace("<", "&lt;")}</code>" else "") +
             "<code>${url.replace("<", "&lt;")}</code>" +
-            "<a href='cryndal://reload'>$retryText</a></body></html>"
+            "<a href='hyper://reload'>$retryText</a></body></html>"
         view.loadDataWithBaseURL(url, html, "text/html", "UTF-8", url)
     }
 
@@ -3023,7 +3023,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _tubeInstallPhase.value = TubeInstallPhase.Idle
         _tubePicker.value = null
         try {
-            val part = File(appCtx.cacheDir, "cryndal-tube-latest.apk.part")
+            val part = File(appCtx.cacheDir, "hyper-tube-latest.apk.part")
             if (part.exists()) part.delete()
         } catch (_: Exception) {
         }
@@ -3144,8 +3144,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val js = """
                     (function(){
                       try {
-                        var st = document.getElementById('cryndal-unlock-copy') || document.createElement('style');
-                        st.id = 'cryndal-unlock-copy';
+                        var st = document.getElementById('hyper-unlock-copy') || document.createElement('style');
+                        st.id = 'hyper-unlock-copy';
                         st.textContent = '*{user-select:text !important;-webkit-user-select:text !important;-webkit-touch-callout:default !important;}';
                         (document.head || document.documentElement).appendChild(st);
                         ['copy','cut','selectstart','contextmenu','mousedown'].forEach(function(ev){
@@ -3402,13 +3402,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveScreenshotToGallery(bitmap: Bitmap) {
         viewModelScope.launch(Dispatchers.IO) {
-            val fileName = "Cryndal_${System.currentTimeMillis()}.png"
+            val fileName = "Hyper_${System.currentTimeMillis()}.png"
             val saved = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Cryndal")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Hyper")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                     val resolver = appCtx.contentResolver
@@ -3433,7 +3433,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     } else {
                         appCtx.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: appCtx.filesDir
                     }
-                    val dir = File(base, "Cryndal").apply { mkdirs() }
+                    val dir = File(base, "Hyper").apply { mkdirs() }
                     val file = File(dir, fileName)
                     FileOutputStream(file).use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
@@ -3461,7 +3461,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun shareScreenshot(context: Context, bitmap: Bitmap) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val fileName = "cryndal-shot-${System.currentTimeMillis()}.png"
+                val fileName = "hyper-shot-${System.currentTimeMillis()}.png"
                 val file = File(appCtx.cacheDir, fileName)
                 FileOutputStream(file).use { out ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
@@ -4111,7 +4111,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _readAloud.update {
             it.copy(isActive = true, isPaused = false, currentChunk = ttsIndex + 1, totalChunks = ttsChunks.size)
         }
-        engine.speak(chunk, TextToSpeech.QUEUE_FLUSH, null, "cryndal_tts_$ttsIndex")
+        engine.speak(chunk, TextToSpeech.QUEUE_FLUSH, null, "hyper_tts_$ttsIndex")
     }
 
     fun toggleReadAloudPause() {
@@ -4360,7 +4360,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         )
                     }
                 } catch (e: TimeoutCancellationException) {
-                    Log.e("CryndalAi", "AI request timed out", e)
+                    Log.e("HyperAi", "AI request timed out", e)
                     updateActiveAiChatMessages {
                         it + AiMessage(
                             isUser = false,
@@ -4371,7 +4371,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e("CryndalAi", "AI request failed", e)
+                    Log.e("HyperAi", "AI request failed", e)
                     updateActiveAiChatMessages {
                         it + AiMessage(
                             isUser = false,
@@ -4808,18 +4808,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     (function(){
                       var css=$quoted;
                       function apply(){
-                        if(!document.getElementById('cryndal-cosmetic')){
+                        if(!document.getElementById('hyper-cosmetic')){
                           var s=document.createElement('style');
-                          s.id='cryndal-cosmetic';
+                          s.id='hyper-cosmetic';
                           s.textContent=css;
                           (document.head||document.documentElement).appendChild(s);
                         }
                       }
                       apply();
-                      if(!window.__cryndalCosmeticObs && window.MutationObserver){
-                        window.__cryndalCosmeticObs=new MutationObserver(function(){apply();});
+                      if(!window.__hyperCosmeticObs && window.MutationObserver){
+                        window.__hyperCosmeticObs=new MutationObserver(function(){apply();});
                         if(document.documentElement){
-                          window.__cryndalCosmeticObs.observe(document.documentElement,{childList:true,subtree:false});
+                          window.__hyperCosmeticObs.observe(document.documentElement,{childList:true,subtree:false});
                         }
                       }
                     })();
@@ -4974,7 +4974,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     connectTimeout = 10000
                     readTimeout = 12000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", uaMobile.ifBlank { "CryndalBrowser/3.0" })
+                    setRequestProperty("User-Agent", uaMobile.ifBlank { "HyperBrowser/3.0" })
                 }
                 if (conn.responseCode !in 200..299) {
                     _toastEvents.tryEmit(Lang.t("লিংক থেকে স্ক্রিপ্ট আনা যায়নি"))
@@ -5482,7 +5482,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
             val cleanTitle = activeHolder()?.title.orEmpty().replace(" - YouTube", "").trim()
-            openInCryndalTube(canonicalYouTubeUrl(pageUrl, directId), directId, cleanTitle)
+            openInTube(canonicalYouTubeUrl(pageUrl, directId), directId, cleanTitle)
             return
         }
 
@@ -5549,7 +5549,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 .trim()
                 .ifEmpty { holder?.title?.replace(" - YouTube", "")?.trim().orEmpty() }
 
-            openInCryndalTube(canonicalYouTubeUrl(href, id), id, cleanTitle)
+            openInTube(canonicalYouTubeUrl(href, id), id, cleanTitle)
         }
     }
 
@@ -5565,7 +5565,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun openInCryndalTube(videoUrl: String, videoId: String, title: String) {
+    private fun openInTube(videoUrl: String, videoId: String, title: String) {
         val idx = tubeAppIndex()
         if (idx >= 0) {
             if (!launchTubePopup(idx, videoUrl, title)) {
@@ -5675,11 +5675,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 _toastEvents.tryEmit(Lang.t("Tube অ্যাপ খোলা যায়নি"))
             }
         } else {
-            startCryndalTubeInstall()
+            startTubeInstall()
         }
     }
 
-    fun startCryndalTubeInstall() {
+    fun startTubeInstall() {
         if (tubeDownloadJob?.isActive == true) return
         _tubeInstallPhase.value = TubeInstallPhase.Fetching
         tubeDownloadJob = viewModelScope.launch {
@@ -5719,7 +5719,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             ApkProvider.shared = apkFile
-            val installUri = Uri.parse("content://${ApkProvider.AUTHORITY}/cryndal-tube.apk")
+            val installUri = Uri.parse("content://${ApkProvider.AUTHORITY}/hyper-tube.apk")
             _tubeInstallPhase.value = TubeInstallPhase.ReadyToInstall(
                 version = release.version,
                 apkUri = installUri.toString()
@@ -5728,17 +5728,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun relaunchCryndalTubeApkInstall(apkUriString: String) {
+    fun relaunchTubeApkInstall(apkUriString: String) {
         try {
-            val file = File(appCtx.cacheDir, "cryndal-tube-latest.apk")
+            val file = File(appCtx.cacheDir, "hyper-tube-latest.apk")
             if (file.exists()) {
                 ApkProvider.shared = file
                 _apkInstallEvents.tryEmit(Uri.parse(apkUriString))
             } else {
-                startCryndalTubeInstall()
+                startTubeInstall()
             }
         } catch (_: Exception) {
-            startCryndalTubeInstall()
+            startTubeInstall()
         }
     }
 
@@ -6082,7 +6082,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 connectTimeout = 9000
                 readTimeout = 9000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", uaMobile.ifEmpty { "CryndalBrowser" })
+                setRequestProperty("User-Agent", uaMobile.ifEmpty { "HyperBrowser" })
             }
             "$url  →  ${cn.responseCode}"
         } catch (e: Exception) {
@@ -6115,7 +6115,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         return try {
             var installUri = apkUri
             if ("content" == apkUri.scheme && apkUri.authority != ApkProvider.AUTHORITY) {
-                val tmp = File(appCtx.cacheDir, "cryndal-update.apk")
+                val tmp = File(appCtx.cacheDir, "hyper-update.apk")
                 appCtx.contentResolver.openInputStream(apkUri)?.use { input ->
                     tmp.outputStream().use { output -> input.copyTo(output) }
                 }
@@ -6488,7 +6488,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 }
 
-private class CryndalWebView(context: Context) : WebView(context) {
+private class HyperWebView(context: Context) : WebView(context) {
     init {
         fitsSystemWindows = false
         setPadding(0, 0, 0, 0)

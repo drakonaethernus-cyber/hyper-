@@ -1796,8 +1796,8 @@ fun BrowserScreen(
             tubeInstalled = viewModel.isTubeHelperInstalled(),
             installPhase = tubeInstallPhase,
             onHelperApp = { viewModel.launchOrDownloadTubeHelper(data.pageUrl, data.fileName) },
-            onRetryInstall = viewModel::startCryndalTubeInstall,
-            onInstallApk = viewModel::relaunchCryndalTubeApkInstall,
+            onRetryInstall = viewModel::startTubeInstall,
+            onInstallApk = viewModel::relaunchTubeApkInstall,
             onShare = { viewModel.shareCurrentPage(context, data.pageUrl) },
             onDismiss = viewModel::dismissTubePicker
         )
@@ -1899,7 +1899,7 @@ fun BrowserScreen(
     if (addToHomeDialog) {
         AddToHomeChoiceDialog(
             onPinToLauncher = viewModel::pinToAndroidHomeScreen,
-            onAddToCryndalGrid = viewModel::addCurrentToHome,
+            onAddToHyperGrid = viewModel::addCurrentToHome,
             onDismiss = { viewModel.setAddToHomeDialog(false) }
         )
     }
@@ -2472,8 +2472,8 @@ private fun TopAddressBar(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_download),
-                            contentDescription = Lang.t("ডাউনলোড"),
+                            painter = painterResource(R.drawable.ic_play_arrow),
+                            contentDescription = Lang.t("প্লে"),
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )

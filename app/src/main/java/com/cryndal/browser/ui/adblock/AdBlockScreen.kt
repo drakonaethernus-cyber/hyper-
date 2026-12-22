@@ -499,7 +499,7 @@ fun AdBlockScreen(
                                     Text("Import", maxLines = 1)
                                 }
                                 OutlinedButton(
-                                    onClick = { exportLauncher.launch("cryndal-filters.txt") },
+                                    onClick = { exportLauncher.launch("hyper-filters.txt") },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("adblock_export_filters_button")

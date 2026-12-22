@@ -30,7 +30,7 @@ object Trace {
     fun init(context: Context?) {
         if (logFile != null || context == null) return
         try {
-            logFile = File(context.cacheDir, "cryndal-debug.txt")
+            logFile = File(context.cacheDir, "hyper-debug.txt")
         } catch (_: Exception) {
         }
     }
@@ -45,7 +45,7 @@ object Trace {
             val file = logFile ?: return
             try {
                 if (file.length() > MAX) {
-                    val old = File(file.parentFile, "cryndal-debug-old.txt")
+                    val old = File(file.parentFile, "hyper-debug-old.txt")
                     if (old.exists()) old.delete()
                     file.renameTo(old)
                 }

@@ -150,7 +150,7 @@ import com.cryndal.browser.core.Lang
 import com.cryndal.browser.core.PrefsStore
 import com.cryndal.browser.core.RefreshRate
 import com.cryndal.browser.media.MediaFinder
-import com.cryndal.browser.ui.theme.CryndalTheme
+import com.cryndal.browser.ui.theme.HyperTheme
 import com.cryndal.browser.ui.theme.JetBrainsMonoFamily
 import com.cryndal.browser.ui.theme.ThemeMode
 import kotlinx.coroutines.delay
@@ -308,7 +308,7 @@ class PlayerActivity : ComponentActivity() {
 
         val prefs = PrefsStore.prefs(this)
         Lang.init(this, prefs)
-        val themeMode = prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK
+        val themeMode = prefs.getString("theme", ThemeMode.DEFAULT) ?: ThemeMode.DEFAULT
         val materialYou = prefs.getBoolean("materialyou", false)
         val savedDecoder = prefs.getString("player_decoder_mode", DecoderMode.AUTO.name)
         decoderMode = DecoderMode.entries.firstOrNull { it.name == savedDecoder } ?: DecoderMode.AUTO
@@ -354,7 +354,7 @@ class PlayerActivity : ComponentActivity() {
         startFromCurrentConfig(resumeMs = 0L)
 
         setContent {
-            CryndalTheme(themeMode = themeMode, materialYou = materialYou) {
+            HyperTheme(themeMode = themeMode, materialYou = materialYou) {
                 PlayerScreen()
             }
         }

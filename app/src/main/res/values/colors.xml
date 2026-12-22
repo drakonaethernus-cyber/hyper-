@@ -12,9 +12,9 @@
 -->
 
 <resources>
-    <color name="cryndal_emerald">#007A5A</color>
-    <color name="cryndal_emerald_dark">#0A4E3D</color>
-    <color name="cryndal_mint">#34D399</color>
-    <color name="cryndal_bg_light">#FAFCFA</color>
-    <color name="cryndal_bg_dark">#0D1117</color>
+    <color name="hyper_emerald">#007A5A</color>
+    <color name="hyper_emerald_dark">#0A4E3D</color>
+    <color name="hyper_mint">#34D399</color>
+    <color name="hyper_bg_light">#FAFCFA</color>
+    <color name="hyper_bg_dark">#0D1117</color>
 </resources>

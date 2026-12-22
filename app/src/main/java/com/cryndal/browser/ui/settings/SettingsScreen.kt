@@ -136,7 +136,7 @@ fun SettingsScreen(
     val isEn by Lang.isEnFlow.collectAsState()
     val langCode by Lang.langFlow.collectAsState()
 
-    var themeMode by remember { mutableStateOf(prefs.getString("theme", ThemeMode.DARK) ?: ThemeMode.DARK) }
+    var themeMode by remember { mutableStateOf(prefs.getString("theme", ThemeMode.DEFAULT) ?: ThemeMode.DEFAULT) }
     var materialYou by remember { mutableStateOf(prefs.getBoolean("materialyou", false)) }
     var darkPages by remember { mutableStateOf(prefs.getBoolean("darkpages", true)) }
     val scope = rememberCoroutineScope()
@@ -653,7 +653,7 @@ fun SettingsScreen(
                                     Toast.makeText(context, Lang.t("লগ এখনো খালি"), Toast.LENGTH_SHORT).show()
                                 } else {
                                     val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                                    val name = "cryndal-debug-$stamp.txt"
+                                    val name = "hyper-debug-$stamp.txt"
                                     try {
                                         Downloader.publishFile(context, f, name, "text/plain")
                                         Toast.makeText(
@@ -671,7 +671,7 @@ fun SettingsScreen(
                         SettingsRow(
                             iconRes = R.drawable.ic_bug_report,
                             title = Lang.t("বাগ রিপোর্ট করুন"),
-                            subtitle = "report.cryndal@gmail.com",
+                            subtitle = "github.com/drakonaethernus-cyber/hyper-/issues",
                             tag = "settings_bug_report_row",
                             trailingChevron = true,
                             onClick = {
@@ -792,7 +792,7 @@ fun SettingsScreen(
                                             cn = (URL(u).openConnection() as HttpURLConnection).apply {
                                                 connectTimeout = 8000
                                                 readTimeout = 8000
-                                                setRequestProperty("User-Agent", "CryndalBrowser")
+                                                setRequestProperty("User-Agent", "HyperBrowser")
                                             }
                                             "$u → ${cn.responseCode}"
                                         } catch (e: Exception) {
@@ -818,6 +818,7 @@ fun SettingsScreen(
 
     if (showThemeDialog) {
         val options = listOf(
+            ThemeMode.DEFAULT to "Padrão",
             ThemeMode.SYSTEM to Lang.t("সিস্টেম সেটিং"),
             ThemeMode.LIGHT to Lang.t("হালকা"),
             ThemeMode.DARK to Lang.t("রাতের"),
@@ -904,7 +905,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Cryndal WebView",
+                                text = "Hyper WebView",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
@@ -1411,7 +1412,7 @@ fun SettingsScreen(
                 showCreateBackupDialog = false
                 onPrepareBackup()
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                createBackupLauncher.launch("cryndal-backup-$stamp.cryndal")
+                createBackupLauncher.launch("hyper-backup-$stamp.cryndal")
             }
         )
     }
@@ -1554,7 +1555,7 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
-                                text = "report.cryndal@gmail.com",
+                                text = "github.com/drakonaethernus-cyber/hyper-/issues",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSecondaryContainer
@@ -1622,7 +1623,7 @@ fun SettingsScreen(
                         }
                         val logUri: Uri? = if (bugAttachLog && hasLog && logFile != null) {
                             ApkProvider.shared = logFile
-                            Uri.parse("content://${ApkProvider.AUTHORITY}/cryndal-bug-report-log.txt")
+                            Uri.parse("content://${ApkProvider.AUTHORITY}/hyper-bug-report-log.txt")
                         } else {
                             null
                         }
@@ -1631,7 +1632,7 @@ fun SettingsScreen(
                             val emailSelector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 selector = emailSelector
-                                putExtra(Intent.EXTRA_EMAIL, arrayOf("report.cryndal@gmail.com"))
+                                putExtra(Intent.EXTRA_EMAIL, arrayOf("github.com/drakonaethernus-cyber/hyper-/issues"))
                                 putExtra(Intent.EXTRA_SUBJECT, subject)
                                 putExtra(Intent.EXTRA_TEXT, body)
                                 if (logUri != null) {
@@ -1643,7 +1644,7 @@ fun SettingsScreen(
                         } catch (_: Exception) {
                             try {
                                 val mailtoUri = Uri.parse(
-                                    "mailto:report.cryndal@gmail.com?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+                                    "mailto:github.com/drakonaethernus-cyber/hyper-/issues?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
                                 )
                                 context.startActivity(Intent(Intent.ACTION_SENDTO, mailtoUri))
                             } catch (_: Exception) {
@@ -1983,6 +1984,7 @@ private fun AppLanguagePickerDialog(
 }
 
 private fun themeLabel(mode: String): String = when (mode) {
+    ThemeMode.DEFAULT -> "Padrão"
     ThemeMode.LIGHT -> Lang.t("হালকা")
     ThemeMode.DARK -> Lang.t("রাতের")
     ThemeMode.FORCE -> Lang.t("জোর করে কালো")

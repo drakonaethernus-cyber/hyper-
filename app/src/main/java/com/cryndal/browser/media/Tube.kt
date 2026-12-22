@@ -623,7 +623,7 @@ object Tube {
                 readTimeout = 4000
                 instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "Cryndal/1.1")
+                setRequestProperty("User-Agent", "Hyper/1.1")
             }
             if (cn.responseCode !in 200..299) return null
             BufferedReader(InputStreamReader(cn.inputStream, Charsets.UTF_8)).use { r ->

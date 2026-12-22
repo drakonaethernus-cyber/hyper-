@@ -20,7 +20,7 @@ import com.cryndal.browser.core.PrefsStore
 import com.cryndal.browser.core.Trace
 import com.cryndal.browser.security.Backup
 
-class CryndalApp : Application() {
+class HyperApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Backup.applyPendingWebViewRestore(this)

@@ -11,7 +11,7 @@
  * the Cryndal logo are trademarks of Cryndal Software.
  */
 
-/* Cryndal Browser — Google-এর ফ্রি অনুবাদ।
+/* Hyper — Google-এর ফ্রি অনুবাদ।
    ইংরেজি ছাড়া অন্য ভাষার পেজ নিজে থেকেই অনুবাদ হয় (অটো চালু থাকলে),
    অটো বন্ধ থাকলে নিচে "অনুবাদ" বোতাম ভেসে ওঠে। ভাষা আসে __bbTrCfg থেকে। */
 (function () {

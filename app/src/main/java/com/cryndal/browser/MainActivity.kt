@@ -62,8 +62,8 @@ import com.cryndal.browser.ui.passwords.PasswordsScreen
 import com.cryndal.browser.ui.player.PlayerActivity
 import com.cryndal.browser.ui.profile.ProfileScreen
 import com.cryndal.browser.ui.settings.SettingsScreen
-import com.cryndal.browser.ui.theme.CryndalTheme
-import com.cryndal.browser.ui.theme.resolveCryndalColors
+import com.cryndal.browser.ui.theme.HyperTheme
+import com.cryndal.browser.ui.theme.resolveHyperColors
 
 class MainActivity : ComponentActivity() {
 
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by viewModel.themeMode.collectAsState()
             val materialYou by viewModel.materialYou.collectAsState()
             val langCode by Lang.langFlow.collectAsState()
-            val (_, isDark) = resolveCryndalColors(themeMode, materialYou)
+            val (_, isDark) = resolveHyperColors(themeMode, materialYou)
 
             var pendingPermDownload by remember { mutableStateOf<PendingDownloadPerm?>(null) }
 
@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            CryndalTheme(themeMode = themeMode, materialYou = materialYou) {
+            HyperTheme(themeMode = themeMode, materialYou = materialYou) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides if (Lang.isRtl(langCode)) {
                         LayoutDirection.Rtl

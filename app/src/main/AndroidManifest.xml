@@ -37,7 +37,7 @@
     </queries>
 
     <application
-        android:name=".CryndalApp"
+        android:name=".HyperApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -47,7 +47,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@drawable/hyper_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CryndalBrowser"
+        android:theme="@style/Theme.Hyper"
         android:usesCleartextTraffic="true">
 
         <activity
@@ -86,7 +86,7 @@
             android:launchMode="singleTop"
             android:screenOrientation="sensor"
             android:supportsPictureInPicture="true"
-            android:theme="@style/Theme.CryndalBrowser.Player" />
+            android:theme="@style/Theme.Hyper.Player" />
 
         <provider
             android:name=".core.ApkProvider"

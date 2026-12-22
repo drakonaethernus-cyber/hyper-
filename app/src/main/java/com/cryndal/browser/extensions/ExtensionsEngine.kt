@@ -489,8 +489,8 @@ object ExtensionsEngine {
         val ctx = webView.context.applicationContext
         init(ctx)
         webView.addJavascriptInterface(
-            CryndalExtBridge(ctx, webView, onOpenNewTab),
-            "__CryndalExtBridge"
+            HyperExtBridge(ctx, webView, onOpenNewTab),
+            "__HyperExtBridge"
         )
     }
 
@@ -541,8 +541,8 @@ object ExtensionsEngine {
               try {
                 var __sid = $scriptIdJson;
                 var __store = $safeStoreJson;
-                var __cbMap = window.__cryndalGmCbs = window.__cryndalGmCbs || {};
-                window.__cryndalGmDispatch = window.__cryndalGmDispatch || function(cid, ok, payloadJson) {
+                var __cbMap = window.__hyperGmCbs = window.__hyperGmCbs || {};
+                window.__hyperGmDispatch = window.__hyperGmDispatch || function(cid, ok, payloadJson) {
                   var cb = __cbMap[cid];
                   if (!cb) return;
                   delete __cbMap[cid];
@@ -556,14 +556,14 @@ object ExtensionsEngine {
                 };
                 function __syncStore() {
                   try {
-                    if (window.__CryndalExtBridge) {
-                      window.__CryndalExtBridge.saveStore(__sid, JSON.stringify(__store));
+                    if (window.__HyperExtBridge) {
+                      window.__HyperExtBridge.saveStore(__sid, JSON.stringify(__store));
                     }
                   } catch(e) {}
                 }
                 var unsafeWindow = window;
                 var GM_info = {
-                  scriptHandler: 'Cryndal Userscripts',
+                  scriptHandler: 'Hyper Userscripts',
                   version: '3.0',
                   script: { name: $nameJson, version: $verJson }
                 };
@@ -590,15 +590,15 @@ object ExtensionsEngine {
                   return Object.keys(__store);
                 }
                 function GM_setClipboard(text) {
-                  try { if (window.__CryndalExtBridge) window.__CryndalExtBridge.copyText(String(text || '')); } catch(e) {}
+                  try { if (window.__HyperExtBridge) window.__HyperExtBridge.copyText(String(text || '')); } catch(e) {}
                 }
                 function GM_openInTab(u) {
-                  try { if (window.__CryndalExtBridge && u) window.__CryndalExtBridge.openTab(String(u)); } catch(e) {}
+                  try { if (window.__HyperExtBridge && u) window.__HyperExtBridge.openTab(String(u)); } catch(e) {}
                 }
                 function GM_notification(details, title) {
                   try {
                     var msg = typeof details === 'string' ? details : (details && (details.text || details.title) || title || '');
-                    if (window.__CryndalExtBridge && msg) window.__CryndalExtBridge.notify(String(msg));
+                    if (window.__HyperExtBridge && msg) window.__HyperExtBridge.notify(String(msg));
                   } catch(e) {}
                 }
                 function GM_xmlhttpRequest(details) {
@@ -606,8 +606,8 @@ object ExtensionsEngine {
                   var cid = 'gm_' + Math.random().toString(36).slice(2);
                   __cbMap[cid] = { onload: details.onload, onerror: details.onerror };
                   try {
-                    if (window.__CryndalExtBridge) {
-                      window.__CryndalExtBridge.httpRequest(
+                    if (window.__HyperExtBridge) {
+                      window.__HyperExtBridge.httpRequest(
                         cid,
                         String(details.method || 'GET'),
                         String(details.url),
@@ -674,7 +674,7 @@ object ExtensionsEngine {
     private fun addonJs(id: String): String = when (id) {
         "cookie_blocker" -> """
             (function(){
-              if(window.__cryndalCookieBlk) return; window.__cryndalCookieBlk=1;
+              if(window.__hyperCookieBlk) return; window.__hyperCookieBlk=1;
               function rejectCookies(){
                 try{
                   var btns=document.querySelectorAll('button, a[role="button"], [type="button"]');
@@ -702,7 +702,7 @@ object ExtensionsEngine {
 
         "yt_skip" -> """
             (function(){
-              if(window.__cryndalYtSkip) return; window.__cryndalYtSkip=1;
+              if(window.__hyperYtSkip) return; window.__hyperYtSkip=1;
               var __sbVid='', __sbSegs=[];
               function skipAds(){
                 try{
@@ -752,7 +752,7 @@ object ExtensionsEngine {
 
         "yt_dislike" -> """
             (function(){
-              if(window.__cryndalYtDislike) return; window.__cryndalYtDislike=1;
+              if(window.__hyperYtDislike) return; window.__hyperYtDislike=1;
               var lastVid='';
               function fmt(n){
                 if(n>=1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M';
@@ -773,8 +773,8 @@ object ExtensionsEngine {
                       var txt=fmt(d.dislikes);
                       var btn=document.querySelector('dislike-button-view-model button, ytd-segmented-like-dislike-button-renderer #segmented-dislike-button button, button[aria-label*="dislike" i]');
                       if(btn){
-                        var span=btn.querySelector('.cryndal-ryd')||document.createElement('span');
-                        span.className='cryndal-ryd';
+                        var span=btn.querySelector('.hyper-ryd')||document.createElement('span');
+                        span.className='hyper-ryd';
                         span.style.cssText='margin-left:6px;font-size:12px;font-weight:600;';
                         span.textContent=txt;
                         if(!span.parentNode) btn.appendChild(span);
@@ -788,7 +788,7 @@ object ExtensionsEngine {
 
         "redirect_clean" -> """
             (function(){
-              if(window.__cryndalRedirClean) return; window.__cryndalRedirClean=1;
+              if(window.__hyperRedirClean) return; window.__hyperRedirClean=1;
               var stripParams=['utm_source','utm_medium','utm_campaign','utm_term','utm_content','fbclid','gclid','igshid','mc_cid','mc_eid','ref_src'];
               function cleanHref(href){
                 try{
@@ -811,7 +811,7 @@ object ExtensionsEngine {
 
         "unlock_copy" -> """
             (function(){
-              if(window.__cryndalUnlockCopy) return; window.__cryndalUnlockCopy=1;
+              if(window.__hyperUnlockCopy) return; window.__hyperUnlockCopy=1;
               var s=document.createElement('style');
               s.textContent='*,*::before,*::after{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important;}';
               (document.head||document.documentElement).appendChild(s);
@@ -823,7 +823,7 @@ object ExtensionsEngine {
 
         "anti_overlay" -> """
             (function(){
-              if(window.__cryndalAntiOverlay) return; window.__cryndalAntiOverlay=1;
+              if(window.__hyperAntiOverlay) return; window.__hyperAntiOverlay=1;
               function clean(){
                 try{
                   if(document.body) document.body.style.setProperty('overflow','auto','important');
@@ -839,17 +839,17 @@ object ExtensionsEngine {
 
         "yt_enhancer" -> """
             (function(){
-              if(window.__cryndalYtEnh) return; window.__cryndalYtEnh=1;
+              if(window.__hyperYtEnh) return; window.__hyperYtEnh=1;
               try{
                 Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});
                 Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});
                 window.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);
               }catch(e){}
               function addSpeedPill(){
-                if(document.getElementById('cryndal-spd-pill')) return;
+                if(document.getElementById('hyper-spd-pill')) return;
                 var v=document.querySelector('video'); if(!v) return;
                 var bar=document.createElement('div');
-                bar.id='cryndal-spd-pill';
+                bar.id='hyper-spd-pill';
                 bar.style.cssText='position:fixed;bottom:74px;right:12px;z-index:999999;display:flex;gap:4px;background:rgba(15,15,20,.78);padding:4px 6px;border-radius:999px;backdrop-filter:blur(6px);';
                 [1,1.5,2,3,4].forEach(function(sp){
                   var b=document.createElement('button');
@@ -866,20 +866,20 @@ object ExtensionsEngine {
 
         "dev_enhancer" -> """
             (function(){
-              if(window.__cryndalDevEnh) return; window.__cryndalDevEnh=1;
+              if(window.__hyperDevEnh) return; window.__hyperDevEnh=1;
               var s=document.createElement('style');
-              s.textContent='pre{overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;} .cryndal-copy-btn{position:absolute;top:6px;right:6px;z-index:5;border:1px solid rgba(128,128,128,.4);background:rgba(20,24,30,.85);color:#fff;border-radius:6px;padding:3px 8px;font-size:11px;}';
+              s.textContent='pre{overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;} .hyper-copy-btn{position:absolute;top:6px;right:6px;z-index:5;border:1px solid rgba(128,128,128,.4);background:rgba(20,24,30,.85);color:#fff;border-radius:6px;padding:3px 8px;font-size:11px;}';
               (document.head||document.documentElement).appendChild(s);
               document.querySelectorAll('pre').forEach(function(pre){
-                if(pre.querySelector('.cryndal-copy-btn')) return;
+                if(pre.querySelector('.hyper-copy-btn')) return;
                 if(getComputedStyle(pre).position==='static') pre.style.position='relative';
                 var btn=document.createElement('button');
-                btn.className='cryndal-copy-btn';
+                btn.className='hyper-copy-btn';
                 btn.textContent='Copy';
                 btn.onclick=function(e){
                   e.stopPropagation();
                   var txt=pre.innerText.replace(/Copy$/,'').trim();
-                  if(window.__CryndalExtBridge) window.__CryndalExtBridge.copyText(txt);
+                  if(window.__HyperExtBridge) window.__HyperExtBridge.copyText(txt);
                   btn.textContent='Copied!';
                   setTimeout(function(){ btn.textContent='Copy'; }, 1200);
                 };
@@ -890,7 +890,7 @@ object ExtensionsEngine {
 
         "amoled_boost" -> """
             (function(){
-              if(window.__cryndalAmoled) return; window.__cryndalAmoled=1;
+              if(window.__hyperAmoled) return; window.__hyperAmoled=1;
               var s=document.createElement('style');
               s.textContent='@media(prefers-color-scheme:dark){html,body{background-color:#000000!important;}}';
               (document.head||document.documentElement).appendChild(s);
@@ -899,7 +899,7 @@ object ExtensionsEngine {
 
         "auto_pager" -> """
             (function(){
-              if(window.__cryndalReadTypo) return; window.__cryndalReadTypo=1;
+              if(window.__hyperReadTypo) return; window.__hyperReadTypo=1;
               var s=document.createElement('style');
               s.textContent='article p, main p{line-height:1.72!important;letter-spacing:0.01em!important;}';
               (document.head||document.documentElement).appendChild(s);
@@ -1020,7 +1020,7 @@ object ExtensionsEngine {
         prefs(context).edit().putString(KEY_USERSCRIPTS, arr.toString()).apply()
     }
 
-    private class CryndalExtBridge(
+    private class HyperExtBridge(
         private val context: Context,
         private val webView: WebView,
         private val onOpenNewTab: (String) -> Unit
@@ -1038,7 +1038,7 @@ object ExtensionsEngine {
             mainHandler.post {
                 try {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("cryndal", text))
+                    cm?.setPrimaryClip(ClipData.newPlainText("hyper", text))
                     Toast.makeText(context, Lang.t("কপি হয়েছে"), Toast.LENGTH_SHORT).show()
                 } catch (_: Exception) {
                 }
@@ -1069,7 +1069,7 @@ object ExtensionsEngine {
                         requestMethod = method.uppercase(Locale.US).ifBlank { "GET" }
                         connectTimeout = 10000
                         readTimeout = 12000
-                        setRequestProperty("User-Agent", "CryndalBrowser/3.0")
+                        setRequestProperty("User-Agent", "HyperBrowser/3.0")
                     }
                     try {
                         val hObj = JSONObject(headersJson)
@@ -1097,13 +1097,13 @@ object ExtensionsEngine {
                         put("responseText", respText)
                         put("finalUrl", conn.url?.toString() ?: urlStr)
                     }
-                    val js = "window.__cryndalGmDispatch && window.__cryndalGmDispatch(${JSONObject.quote(callbackId)}, true, ${JSONObject.quote(resultObj.toString())});"
+                    val js = "window.__hyperGmDispatch && window.__hyperGmDispatch(${JSONObject.quote(callbackId)}, true, ${JSONObject.quote(resultObj.toString())});"
                     mainHandler.post { webView.evaluateJavascript(js, null) }
                 } catch (e: Exception) {
                     val errObj = JSONObject().apply {
                         put("error", e.message ?: "Request failed")
                     }
-                    val js = "window.__cryndalGmDispatch && window.__cryndalGmDispatch(${JSONObject.quote(callbackId)}, false, ${JSONObject.quote(errObj.toString())});"
+                    val js = "window.__hyperGmDispatch && window.__hyperGmDispatch(${JSONObject.quote(callbackId)}, false, ${JSONObject.quote(errObj.toString())});"
                     mainHandler.post { webView.evaluateJavascript(js, null) }
                 } finally {
                     conn?.disconnect()

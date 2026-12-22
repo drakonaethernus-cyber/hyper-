@@ -36,13 +36,14 @@ object ThemeMode {
     const val LIGHT = "light"
     const val DARK = "dark"
     const val FORCE = "force"
+    const val DEFAULT = "default"
 }
 
 val PlusJakartaFamily = FontFamily(Font(R.font.plus_jakarta_sans))
 val InterFamily = FontFamily(Font(R.font.inter))
 val JetBrainsMonoFamily = FontFamily(Font(R.font.jetbrains_mono))
 
-val CryndalLightColors = lightColorScheme(
+val HyperLightColors = lightColorScheme(
     primary = Color(0xFFFF1E1E),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFFFD9D9),
@@ -74,7 +75,7 @@ val CryndalLightColors = lightColorScheme(
     onErrorContainer = Color(0xFF410002)
 )
 
-val CryndalDarkColors = darkColorScheme(
+val HyperDarkColors = darkColorScheme(
     primary = Color(0xFFFF1E1E),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF5C0000),
@@ -106,7 +107,7 @@ val CryndalDarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
-val CryndalTypography = Typography(
+val HyperTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Bold,
@@ -169,7 +170,7 @@ val CryndalTypography = Typography(
     )
 )
 
-val CryndalShapes = Shapes(
+val HyperShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(22.dp),
@@ -218,37 +219,37 @@ private fun polishDynamicScheme(base: ColorScheme, isDark: Boolean): ColorScheme
 }
 
 @Composable
-fun resolveCryndalColors(
+fun resolveHyperColors(
     themeMode: String,
     materialYou: Boolean
 ): Pair<ColorScheme, Boolean> {
     val systemDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
         ThemeMode.LIGHT -> false
-        ThemeMode.DARK, ThemeMode.FORCE -> true
+        ThemeMode.DEFAULT, ThemeMode.DARK, ThemeMode.FORCE -> true
         else -> systemDark
     }
     val context = LocalContext.current
-    val scheme = if (materialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val scheme = if (themeMode != ThemeMode.DEFAULT && materialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val raw = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         polishDynamicScheme(raw, isDark)
     } else {
-        if (isDark) CryndalDarkColors else CryndalLightColors
+        if (isDark) HyperDarkColors else HyperLightColors
     }
     return scheme to isDark
 }
 
 @Composable
-fun CryndalTheme(
-    themeMode: String = ThemeMode.DARK,
+fun HyperTheme(
+    themeMode: String = ThemeMode.DEFAULT,
     materialYou: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val (scheme, _) = resolveCryndalColors(themeMode, materialYou)
+    val (scheme, _) = resolveHyperColors(themeMode, materialYou)
     MaterialTheme(
         colorScheme = scheme,
-        typography = CryndalTypography,
-        shapes = CryndalShapes,
+        typography = HyperTypography,
+        shapes = HyperShapes,
         content = content
     )
 }

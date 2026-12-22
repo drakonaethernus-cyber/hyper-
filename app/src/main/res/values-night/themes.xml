@@ -12,8 +12,8 @@
 -->
 
 <resources>
-    <style name="Theme.CryndalBrowser" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/cryndal_bg_dark</item>
+    <style name="Theme.Hyper" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/hyper_bg_dark</item>
         <item name="android:windowSplashScreenBackground">#000000</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/hyper_launcher</item>
     </style>

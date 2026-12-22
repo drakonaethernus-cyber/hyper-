@@ -12,13 +12,13 @@
 -->
 
 <resources>
-    <style name="Theme.CryndalBrowser" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/cryndal_bg_light</item>
+    <style name="Theme.Hyper" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/hyper_bg_light</item>
         <item name="android:windowSplashScreenBackground">#000000</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/hyper_launcher</item>
     </style>
 
-    <style name="Theme.CryndalBrowser.Player" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Hyper.Player" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#000000</item>
         <item name="android:windowFullscreen">true</item>
     </style>

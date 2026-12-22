@@ -31,7 +31,7 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private const val TAG = "CryndalAi"
+private const val TAG = "HyperAi"
 
 enum class AiThinkingLevel(
     val id: String,
@@ -932,10 +932,10 @@ object AiAttachmentHelper {
     }
 }
 
-class CryndalAiRepository : AiRepository {
+class HyperAiRepository : AiRepository {
 
     private val baseSystemPrompt =
-        "You are Cryndal AI, a fast, helpful web page & research assistant built into Cryndal Browser. " +
+        "You are Hyper AI, a fast, helpful web page & research assistant built into Hyper. " +
             "Use the provided webpage context and attached files/photos when relevant, keep answers well-structured and accurate, " +
             "and answer general knowledge or coding questions directly."
 
@@ -1002,8 +1002,8 @@ class CryndalAiRepository : AiRepository {
             if (apiKey.isNotEmpty()) {
                 setRequestProperty("Authorization", "Bearer $apiKey")
             }
-            setRequestProperty("HTTP-Referer", "https://cryndal.xyz")
-            setRequestProperty("X-Title", "Cryndal Browser")
+            setRequestProperty("HTTP-Referer", "https://github.com/drakonaethernus-cyber/hyper-")
+            setRequestProperty("X-Title", "Hyper")
         }
         return try {
             val code = conn.responseCode
@@ -1456,8 +1456,8 @@ class CryndalAiRepository : AiRepository {
             if (apiKey.isNotEmpty()) {
                 setRequestProperty("Authorization", "Bearer $apiKey")
             }
-            setRequestProperty("HTTP-Referer", "https://cryndal.xyz")
-            setRequestProperty("X-Title", "Cryndal Browser")
+            setRequestProperty("HTTP-Referer", "https://github.com/drakonaethernus-cyber/hyper-")
+            setRequestProperty("X-Title", "Hyper")
         }
 
         return try {
