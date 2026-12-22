@@ -195,6 +195,14 @@ object VideoHunter {
     // não só da página do episódio já aberta.
     const val EPISODE_JS = """(function(){
  try{
+  function norm(x){return (x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
+  function slug(x){return norm(x).replace(/\s+/g,'-');}
+  var pageSlug=slug(decodeURIComponent(location.pathname).replace(/\/(episodios?|episodes?|anime|assistir|online)\/?/g,' '));
+  var titleSlug=slug(document.title.replace(/episodio.*$/i,'').replace(/\|.*$/,''));
+  var stop={episodio:1,episodios:1,episode:1,online:1,assistir:1,anime:1,legendado:1,dublado:1,completo:1,hd:1};
+  var keys={};
+  (pageSlug+'-'+titleSlug).split('-').forEach(function(w){if(w.length>=3&&!stop[w]&&!/^\d+$/.test(w))keys[w]=1;});
+  var keyList=Object.keys(keys);
   var out=[],seen={};
   var els=document.querySelectorAll('a[href],[data-href],[data-url]');
   for(var i=0;i<els.length;i++){var el=els[i];
@@ -207,11 +215,18 @@ object VideoHunter {
    var m=hay.match(/(?:episodio|episódio|episode|capitulo|capítulo|ep)[^0-9]{0,4}(\d{1,4})/);
    if(!m)continue;
    if(/(login|entrar|registr|sign|download|baixar|anuncio|ads)/.test(hay))continue;
+   var zone=el.closest('aside,footer,nav,[class*=recommend],[class*=recomend],[class*=related],[class*=relacion],[class*=sidebar],[class*=lateral],[id*=recommend],[id*=related],[id*=sidebar]');
+   var linkSlug=slug(decodeURIComponent(clean));
+   var hits=0;keyList.forEach(function(w){if(linkSlug.indexOf(w)>=0)hits++;});
+   var need=keyList.length>=3?2:1;
+   if(keyList.length&&hits<need)continue;
+   if(zone&&hits<Math.max(need,2))continue;
    seen[clean]=1;
    out.push({u:clean,t:text.slice(0,80),n:parseInt(m[1],10)});
   }
   out.sort(function(a,b){return a.n-b.n;});
-  return JSON.stringify(out.slice(0,120));
+  return JSON.stringify(out.slice(0,2000));
  }catch(e){return '[]';}
+})();"""
 })();"""
 }

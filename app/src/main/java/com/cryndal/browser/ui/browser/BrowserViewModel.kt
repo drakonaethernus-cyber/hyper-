@@ -1215,10 +1215,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     askDownload(u, view?.settings?.userAgentString, null, downloadMimeFor(u), -1L)
                     return true
                 }
-                if (isMain && isRealPage(u) && isRealPage(tab.url) && !isHomeUrl(tab.url) &&
-                    shouldBlockTapRedirect(tab, u, uri.host, hasGesture)
-                ) {
-                    return true
+                if (isMain && isRealPage(u) && isRealPage(tab.url) && !isHomeUrl(tab.url)) {
+                    val fromDom = AdBlock.registrableDomain(try { Uri.parse(tab.url).host } catch (_: Exception) { null })
+                    val toDom = AdBlock.registrableDomain(uri.host)
+                    if (toDom.isNotEmpty() && toDom != fromDom && !isLegitPopupTarget(
+                            try { Uri.parse(tab.url).host } catch (_: Exception) { null }, uri.host, u
+                        )
+                    ) {
+                        // Origem para voltar se popup/redirect prender em tela preta.
+                        tab.returnUrl = tab.url
+                    }
+                    if (shouldBlockTapRedirect(tab, u, uri.host, hasGesture)) {
+                        return true
+                    }
                 }
                 return false
             }
@@ -1605,6 +1614,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     isIncognito = tab.isIncognito,
                     skipInitialLoad = true,
                     openerTabId = tab.id,
+                    openerUrl = tab.url,
                     openedWithoutGesture = !isUserGesture
                 )
                 holders.add(childHolder)
@@ -2641,13 +2651,34 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun goBack(): Boolean {
-        val wv = activeWebView() ?: return false
-        return if (wv.canGoBack()) {
-            wv.goBack()
-            true
-        } else {
-            false
+        val h = activeHolder() ?: return false
+        val wv = h.webView ?: return false
+        val opener = h.openerTabId?.takeIf { id -> holders.any { it.id == id } }
+        val currentDom = AdBlock.registrableDomain(try { Uri.parse(h.url).host } catch (_: Exception) { null })
+        val openerDom = AdBlock.registrableDomain(try { Uri.parse(h.openerUrl.orEmpty()).host } catch (_: Exception) { null })
+        // Aba popup de outro domínio: voltar fecha popup e retorna à origem,
+        // sem prender em tela preta nem histórico do anúncio.
+        if (opener != null && currentDom.isNotEmpty() && openerDom.isNotEmpty() && currentDom != openerDom) {
+            closeTab(h.id, showUndo = false)
+            performSelectTab(opener)
+            return true
         }
+        if (wv.canGoBack()) {
+            wv.goBack()
+            return true
+        }
+        if (opener != null) {
+            closeTab(h.id, showUndo = false)
+            performSelectTab(opener)
+            return true
+        }
+        val origin = h.returnUrl
+        if (!origin.isNullOrEmpty() && origin != h.url && isRealPage(origin)) {
+            h.returnUrl = null
+            wv.loadUrl(origin)
+            return true
+        }
+        return false
     }
 
     fun goForward() {

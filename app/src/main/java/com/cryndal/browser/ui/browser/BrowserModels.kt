@@ -313,6 +313,8 @@ data class TabHolder(
     var lastErrorUrl: String? = null,
     var skipInitialLoad: Boolean = false,
     var openerTabId: String? = null,
+    var openerUrl: String? = null,
+    var returnUrl: String? = null,
     var openedWithoutGesture: Boolean = false,
     var webView: WebView? = null,
     var thumb: Bitmap? = null,
