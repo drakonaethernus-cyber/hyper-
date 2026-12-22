@@ -5920,7 +5920,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val remote = url.startsWith("http://") || url.startsWith("https://")
         val local = url.startsWith("content://") || url.startsWith("file://")
         if (!remote && !local) return
-        if (remote && isWebOnlyStreamOrHost(url)) return
+        if (remote && isWebOnlyStreamOrHost(url)) {
+            // Nunca falhar em silêncio: o toque no play precisa de resposta.
+            _toastEvents.tryEmit("Este vídeo só reproduz na página do site")
+            return
+        }
 
         // If handed a single-quality child .m3u8/.mpd (e.g. 360p/index.m3u8) while a master
         // playlist from the same host was already sniffed, upgrade to the master playlist so
@@ -6419,8 +6423,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {
             ""
         }
-        return host == "googlevideo.com" || host.endsWith(".googlevideo.com") ||
-            host == "nflxvideo.net" || host.endsWith(".nflxvideo.net") ||
+        // googlevideo.com NÃO é web-only: embeds tipo Blogger servem o
+        // episódio por ele e o player nativo reproduz. Só a página do
+        // YouTube em si fica na web (isWebOnlyVideoHost). Netflix é DRM.
+        return host == "nflxvideo.net" || host.endsWith(".nflxvideo.net") ||
             host == "nflxso.net" || host.endsWith(".nflxso.net")
     }
 
