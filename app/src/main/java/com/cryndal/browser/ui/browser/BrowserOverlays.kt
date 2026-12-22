@@ -2015,7 +2015,7 @@ fun DownloadsSheet(
                             onClick = { selecting = false; selectedKeys = emptySet() },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                        ) { Text("Cancelar", maxLines = 1, softWrap = false) }
+                        ) { Text("Voltar", maxLines = 1, softWrap = false) }
                     }
                 }
             }
