@@ -79,6 +79,8 @@ object Lang {
         "ফিল্টার" to "Filters",
         "কসমেটিক" to "Cosmetic",
         "ব্লক করা পপআপ" to "Blocked pop-ups",
+        "ছবি লোড করা যায়নি" to "Could not load the image",
+        "ছবি লোড হচ্ছে…" to "Loading image…",
         "/s · বাকি " to "/s · left ",
         "<a href='hyper://reload'>আবার চেষ্টা করুন</a></body></html>" to "<a href='hyper://reload'>Try again</a></body></html>",
         "<body><div style='font-size:40px'>📡</div><h2>পেজ লোড হয়নি</h2>" to "<body><div style='font-size:40px'>📡</div><h2>Page not loaded</h2>",

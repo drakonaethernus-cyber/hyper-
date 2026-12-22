@@ -27,6 +27,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -75,18 +77,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -96,6 +102,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cryndal.browser.BuildConfig
 import com.cryndal.browser.R
 import com.cryndal.browser.core.AdBlock
@@ -109,9 +117,11 @@ import com.cryndal.browser.media.Updater
 import com.cryndal.browser.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.Semaphore
 import kotlin.math.roundToInt
 
 @Composable
@@ -217,12 +227,17 @@ private enum class MediaPickerSection { VIDEO, PHOTO, AUDIO, FILE }
 
 private object MediaThumbCache {
     val cache = LruCache<String, Bitmap>(28)
+    val previewCache = LruCache<String, Bitmap>(6)
+    // Comic pages are full-size images; loading a whole grid at once
+    // saturates the connection and every thumbnail times out together.
+    val gate = Semaphore(4)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaPickerSheet(
     pageUrl: String,
+    userAgent: String = "",
     items: List<MediaCandidate>,
     onDownload: (MediaCandidate) -> Unit,
     onPlay: (MediaCandidate) -> Unit,
@@ -263,6 +278,7 @@ fun MediaPickerSheet(
         )
     }
     var queuedUrls by remember(pageUrl) { mutableStateOf(setOf<String>()) }
+    var previewItem by remember(pageUrl) { mutableStateOf<MediaCandidate?>(null) }
 
     fun triggerDownload(item: MediaCandidate) {
         queuedUrls = queuedUrls + item.url
@@ -435,7 +451,9 @@ fun MediaPickerSheet(
                                 MediaPhotoCard(
                                     item = m,
                                     referer = pageUrl,
+                                    userAgent = userAgent,
                                     isQueued = m.url in queuedUrls,
+                                    onPreview = { previewItem = m },
                                     onDownload = { triggerDownload(m) }
                                 )
                             }
@@ -493,6 +511,17 @@ fun MediaPickerSheet(
                 }
             }
         }
+    }
+
+    previewItem?.let { item ->
+        MediaPhotoPreview(
+            item = item,
+            referer = pageUrl,
+            userAgent = userAgent,
+            isQueued = item.url in queuedUrls,
+            onDownload = { triggerDownload(item) },
+            onDismiss = { previewItem = null }
+        )
     }
 }
 
@@ -667,18 +696,28 @@ private fun MediaAudioVideoCard(
 private fun MediaPhotoCard(
     item: MediaCandidate,
     referer: String,
+    userAgent: String,
     isQueued: Boolean,
+    onPreview: () -> Unit,
     onDownload: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val label = MediaFinder.titleFor("photo", item.label)
     val badge = remember(item.url) { MediaFinder.badgeFor(item.url, "photo") }
-    val thumb by produceState<Bitmap?>(initialValue = MediaThumbCache.cache.get(item.url), key1 = item.url) {
-        if (value == null) {
-            value = withContext(Dispatchers.IO) {
-                loadThumbnailBitmap(item.url, referer)?.also { bmp ->
-                    MediaThumbCache.cache.put(item.url, bmp)
-                }
+    var retry by remember(item.url) { mutableIntStateOf(0) }
+    var thumb by remember(item.url) { mutableStateOf(MediaThumbCache.cache.get(item.url)) }
+    var failed by remember(item.url) { mutableStateOf(false) }
+    LaunchedEffect(item.url, retry) {
+        if (thumb == null) {
+            failed = false
+            val bmp = withContext(Dispatchers.IO) {
+                loadMediaBitmap(item.url, referer, userAgent, maxDim = 420)
+            }
+            if (bmp != null) {
+                MediaThumbCache.cache.put(item.url, bmp)
+                thumb = bmp
+            } else {
+                failed = true
             }
         }
     }
@@ -690,7 +729,7 @@ private fun MediaPhotoCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onDownload)
+            .clickable(onClick = onPreview)
     ) {
         Column {
             Box(
@@ -701,20 +740,47 @@ private fun MediaPhotoCard(
                 contentAlignment = Alignment.Center
             ) {
                 val bmp = thumb
-                if (bmp != null) {
-                    Image(
+                when {
+                    bmp != null -> Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = label,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_image),
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.size(30.dp)
-                    )
+                    failed -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_image),
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Text(
+                            text = Lang.t("ছবি লোড করা যায়নি"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
+                        TextButton(onClick = { retry++ }) {
+                            Text(Lang.t("আবার চেষ্টা করুন"), color = cs.primary)
+                        }
+                    }
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(
+                            color = cs.primary,
+                            modifier = Modifier.size(26.dp),
+                            strokeWidth = 3.dp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = Lang.t("ছবি লোড হচ্ছে…"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
                 }
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -762,36 +828,244 @@ private fun MediaPhotoCard(
     }
 }
 
-private fun loadThumbnailBitmap(url: String, referer: String): Bitmap? {
-    var cn: HttpURLConnection? = null
-    return try {
-        cn = (URL(url).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 6000
-            readTimeout = 8000
-            setRequestProperty(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"
-            )
-            val cookie = try { CookieManager.getInstance().getCookie(url) } catch (_: Exception) { null }
-            if (!cookie.isNullOrEmpty()) setRequestProperty("Cookie", cookie)
-            if (referer.isNotEmpty()) setRequestProperty("Referer", referer)
-            setRequestProperty("Accept", "image/*,*/*;q=0.8")
+@Composable
+private fun MediaPhotoPreview(
+    item: MediaCandidate,
+    referer: String,
+    userAgent: String,
+    isQueued: Boolean,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val label = MediaFinder.titleFor("photo", item.label)
+    var retry by remember(item.url) { mutableIntStateOf(0) }
+    var bitmap by remember(item.url) {
+        mutableStateOf(MediaThumbCache.previewCache.get(item.url))
+    }
+    var failed by remember(item.url) { mutableStateOf(false) }
+    var scale by remember(item.url) { mutableFloatStateOf(1f) }
+    var offset by remember(item.url) { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(item.url, retry) {
+        if (bitmap == null) {
+            failed = false
+            val bmp = withContext(Dispatchers.IO) {
+                loadMediaBitmap(item.url, referer, userAgent, maxDim = 1800)
+            }
+            if (bmp != null) {
+                MediaThumbCache.previewCache.put(item.url, bmp)
+                bitmap = bmp
+            } else {
+                failed = true
+            }
         }
-        if (cn.responseCode !in 200..399) return null
-        val bytes = cn.inputStream.use { it.readBytes() }
-        if (bytes.isEmpty() || bytes.size > 6 * 1024 * 1024) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-        while (maxDim / sample > 360) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-    } catch (_: Exception) {
-        null
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDownload) {
+                        Icon(
+                            painter = painterResource(
+                                if (isQueued) R.drawable.ic_check else R.drawable.ic_download
+                            ),
+                            contentDescription = Lang.t("ডাউনলোড"),
+                            tint = cs.primary
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = Lang.t("বন্ধ করুন"),
+                            tint = Color.White
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = bitmap ?: MediaThumbCache.cache.get(item.url)
+                    when {
+                        bmp != null -> Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(item.url) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        scale = (scale * zoom).coerceIn(1f, 5f)
+                                        offset = if (scale <= 1f) Offset.Zero else offset + pan
+                                    }
+                                }
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offset.x,
+                                    translationY = offset.y
+                                )
+                        )
+                        failed -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_image),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = Lang.t("ছবি লোড করা যায়নি"),
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                            TextButton(onClick = { retry++ }) {
+                                Text(Lang.t("আবার চেষ্টা করুন"), color = cs.primary)
+                            }
+                        }
+                        else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = cs.primary)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = Lang.t("ছবি লোড হচ্ছে…"),
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                    if (bitmap == null && !failed && bmp != null) {
+                        CircularProgressIndicator(
+                            color = cs.primary,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(18.dp)
+                                .size(26.dp),
+                            strokeWidth = 3.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Loads a captured image with the page session itself: exact User-Agent,
+// Referer, Origin and the cookies scoped to the image URL. Sites with
+// hotlink/anti-bot protection bind their clearance cookie to the session
+// agent, so a generic agent gets refused while the page and the download
+// (which already used the session agent) work. Cookies stay on device.
+private fun loadMediaBitmap(
+    url: String,
+    referer: String,
+    userAgent: String,
+    maxDim: Int
+): Bitmap? {
+    MediaThumbCache.gate.acquire()
+    try {
+        var current = url
+        repeat(6) {
+            var cn: HttpURLConnection? = null
+            try {
+                cn = (URL(current).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    setRequestProperty(
+                        "User-Agent",
+                        userAgent.ifBlank {
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
+                                "(KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+                        }
+                    )
+                    val cookie = try {
+                        CookieManager.getInstance().getCookie(current)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (!cookie.isNullOrEmpty()) setRequestProperty("Cookie", cookie)
+                    if (referer.isNotEmpty()) {
+                        setRequestProperty("Referer", referer)
+                        val ref = try { Uri.parse(referer) } catch (_: Exception) { null }
+                        val scheme = ref?.scheme
+                        val host = ref?.host
+                        if (!scheme.isNullOrEmpty() && !host.isNullOrEmpty()) {
+                            setRequestProperty("Origin", "$scheme://$host")
+                        }
+                        val imgHost = try { Uri.parse(current).host } catch (_: Exception) { null }
+                        setRequestProperty(
+                            "Sec-Fetch-Site",
+                            if (!imgHost.isNullOrEmpty() && imgHost == host) "same-origin" else "cross-site"
+                        )
+                    }
+                    setRequestProperty(
+                        "Accept",
+                        "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+                    )
+                    setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
+                    setRequestProperty("Sec-Fetch-Dest", "image")
+                    setRequestProperty("Sec-Fetch-Mode", "no-cors")
+                }
+                val code = cn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val location = cn.getHeaderField("Location") ?: return null
+                    current = URL(URL(current), location).toString()
+                    return@repeat
+                }
+                if (code !in 200..299) return null
+                val contentType = cn.contentType?.lowercase(Locale.US).orEmpty()
+                if (contentType.startsWith("text/html")) return null
+                val out = ByteArrayOutputStream()
+                cn.inputStream.use { input ->
+                    val buf = ByteArray(32768)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > 32 * 1024 * 1024) return null
+                    }
+                }
+                val bytes = out.toByteArray()
+                if (bytes.isEmpty()) return null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+                var sample = 1
+                val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                while (largest / sample > maxDim) sample *= 2
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            } catch (_: Exception) {
+                return null
+            } finally {
+                try { cn?.disconnect() } catch (_: Exception) {}
+            }
+        }
+        return null
     } finally {
-        try { cn?.disconnect() } catch (_: Exception) {}
+        MediaThumbCache.gate.release()
     }
 }
 

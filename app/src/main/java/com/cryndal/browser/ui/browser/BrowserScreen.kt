@@ -1781,6 +1781,7 @@ fun BrowserScreen(
     mediaPicker?.let { items ->
         MediaPickerSheet(
             pageUrl = activeTab?.url.orEmpty(),
+            userAgent = viewModel.mediaUserAgent(),
             items = items,
             onDownload = { m -> viewModel.downloadMediaCandidate(m) },
             onPlay = { m ->

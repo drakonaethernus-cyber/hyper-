@@ -5264,6 +5264,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         askDownload(item.url, uaMobile, null, mediaMime(item.url, item.kind), 0L)
     }
 
+    // Exact User-Agent of the active page session. Image hosts behind
+    // hotlink/anti-bot protection bind their clearance cookie to this
+    // value, so thumbnails must not use a generic agent.
+    fun mediaUserAgent(): String =
+        activeWebView()?.settings?.userAgentString?.takeIf { it.isNotBlank() } ?: uaMobile
+
     fun playInPlayer() {
         val wv = activeWebView() ?: return
         if (isWebOnlyVideoHost(activeHolder()?.url) || isWebOnlyVideoHost(wv.url)) {
