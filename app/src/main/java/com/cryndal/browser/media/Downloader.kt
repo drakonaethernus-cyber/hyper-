@@ -62,6 +62,7 @@ data class DownloadCompletedEvent(
 )
 
 object Downloader {
+    private val slots = java.util.concurrent.Semaphore(2)
     class Task(
         var name: String,
         mime: String?,
@@ -745,7 +746,13 @@ object Downloader {
             toast(appCtx, Lang.t("ডাউনলোড শুরু হয়েছে: ") + created.name)
 
             val worker = Thread {
-                runDownload(appCtx, url, ua, created, referer)
+                // Fila: no maximo 2 downloads ao mesmo tempo, resto espera.
+                slots.acquire()
+                try {
+                    runDownload(appCtx, url, ua, created, referer)
+                } finally {
+                    slots.release()
+                }
             }
             worker.name = "hyper-download"
             worker.setUncaughtExceptionHandler { _, error ->
