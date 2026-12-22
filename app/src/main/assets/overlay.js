@@ -106,9 +106,39 @@
     });
   }
 
+  function navLinks() {
+    var out = [], seen = {};
+    var words = /^(inicio|início|home|filmes?|s[eé]ries?|animes?|doramas?|novelas?|desenhos?|categorias?|g[eê]neros?|lan[cç]amentos?|mais acessados|novos v[ií]deos|canais ao vivo|mapa)/i;
+    var links = document.querySelectorAll("nav a[href], header a[href], aside a[href], [class*='menu'] a[href], [class*='categor'] a[href]");
+    for (var i = 0; i < links.length; i++) {
+      var name = clean(links[i].textContent);
+      var href = links[i].href || "";
+      if (!name || name.length > 28 || !words.test(name)) continue;
+      if (seen[href]) continue;
+      seen[href] = true;
+      out.push({ name: name, href: href });
+      if (out.length >= 14) break;
+    }
+    return out;
+  }
+
+  function siteName() {
+    var host = location.hostname.replace(/^www\./, "");
+    var base = host.split(".")[0];
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  }
+
   function build(kind, items) {
     if (!items.length) return;
-    var title = clean((document.querySelector("h1") || {}).textContent || document.title);
+    var title = kind === "inicial"
+      ? siteName()
+      : clean((document.querySelector("h1") || {}).textContent || document.title);
+    var nav = kind === "inicial" ? navLinks() : [];
+    var navHtml = nav.length
+      ? '<div class="nav">' + nav.map(function (n) {
+          return '<a class="chip" href="' + esc(n.href) + '">' + esc(n.name) + "</a>";
+        }).join("") + "</div>"
+      : "";
     var root = document.createElement("div");
     root.id = "__hyper_overlay";
     var cardsHtml;
@@ -134,7 +164,10 @@
       "#__hyper_overlay{position:fixed;inset:0;z-index:2147483646;overflow-y:auto;" +
       "background:#0d0505;color:#f5e9e9;font-family:system-ui,sans-serif;padding:18px 14px 90px}" +
       "#__hyper_overlay .top{display:flex;align-items:center;gap:10px;margin-bottom:14px}" +
-      "#__hyper_overlay .ttl{flex:1;font-size:19px;font-weight:700;line-height:1.25}" +
+      "#__hyper_overlay .ttl{flex:1;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em}" +
+      "#__hyper_overlay .nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;margin-bottom:4px;scrollbar-width:none}" +
+      "#__hyper_overlay .chip{flex:none;background:#2a1212;color:#ffb3b3;border:1px solid rgba(255,120,120,.3);" +
+      "border-radius:999px;padding:8px 14px;font-size:13.5px;font-weight:600;text-decoration:none}" +
       "#__hyper_overlay .close{background:#2a1212;color:#ffb3b3;border:1px solid rgba(255,80,80,.45);" +
       "border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600}" +
       "#__hyper_overlay .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}" +
@@ -155,7 +188,7 @@
       "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}" +
       "</style>" +
       '<div class="top"><div class="ttl">' + esc(title) + "</div>" +
-      '<button class="close" id="__hyper_close">Ver site original</button></div>' +
+      '<button class="close" id="__hyper_close">Ver site original</button></div>' + navHtml +
       (kind === "lista" ? cardsHtml : '<div class="grid">' + cardsHtml + "</div>");
     document.body.appendChild(root);
     document.getElementById("__hyper_close").onclick = function () { root.remove(); showSite(); };
@@ -163,7 +196,15 @@
 
   function themePlayer() {
     if (document.getElementById("__hyper_player_theme")) return;
-    var title = clean((document.querySelector("h1") || {}).textContent || document.title);
+    var title = kind === "inicial"
+      ? siteName()
+      : clean((document.querySelector("h1") || {}).textContent || document.title);
+    var nav = kind === "inicial" ? navLinks() : [];
+    var navHtml = nav.length
+      ? '<div class="nav">' + nav.map(function (n) {
+          return '<a class="chip" href="' + esc(n.href) + '">' + esc(n.name) + "</a>";
+        }).join("") + "</div>"
+      : "";
     var bar = document.createElement("div");
     bar.id = "__hyper_player_theme";
     bar.innerHTML =
