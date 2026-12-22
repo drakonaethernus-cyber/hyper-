@@ -38,6 +38,7 @@
   };
 
   var seen = 0, done = 0, failed = 0;
+  var lastError = '';
   var stopped = false, translating = false, translated = false;
   var totalBatches = 0, doneBatches = 0, shownPercent = -1;
 
@@ -57,7 +58,7 @@
       pill.setAttribute('data-bb-no', '1');
       pill.style.cssText = 'position:fixed;left:12px;bottom:76px;z-index:2147483647;' +
         'display:flex;align-items:center;max-width:80vw;' +
-        'background:#006A4E;color:#fff;font:600 12.5px/1.3 sans-serif;' +
+        'background:#160404;border:1px solid #FF1E1E;color:#fff;font:600 12.5px/1.3 sans-serif;' +
         'padding:8px 10px 8px 13px;border-radius:999px;' +
         'box-shadow:0 4px 16px rgba(0,0,0,.35)';
       (document.body || document.documentElement).appendChild(pill);
@@ -74,7 +75,7 @@
       b.type = 'button';
       b.setAttribute('data-bb-no', '1');
       b.textContent = actionLabel;
-      b.style.cssText = 'border:0;margin-left:8px;background:rgba(255,255,255,.24);' +
+      b.style.cssText = 'border:0;margin-left:8px;background:#FF1E1E;' +
         'color:#fff;font:700 12px sans-serif;padding:5px 10px;border-radius:999px';
       b.onclick = function (e) {
         e.preventDefault();
@@ -166,7 +167,11 @@
 
     if (!t || t === 'und') {
       if (bengali > latin && bengali > other) t = 'bn';
-      else if (latinOnly) t = 'en';
+      else if (latinOnly) {
+        var low = ' ' + sample.toLowerCase() + ' ';
+        var ptHits = (low.match(/ (de|que|não|para|com|uma|os|as|do|da|em|por|pelo|pela|ao|mais|como) /g) || []).length;
+        t = (base(TL) === 'pt' && ptHits >= 6) ? 'pt' : 'en';
+      }
     }
     return { code: t, latinOnly: latinOnly };
   }
@@ -243,7 +248,8 @@
         return r.text();
       })
       .then(function (body) { return parse(body, lines); })
-      .catch(function () {
+      .catch(function (e) {
+        lastError = String(e && e.message || e || '');
         bridged = true;
         return viaBridge(url, lines);
       });
@@ -272,7 +278,7 @@
     var p = Math.round(doneBatches * 100 / totalBatches);
     if (p === shownPercent) return;
     shownPercent = p;
-    showPill('Translating to ' + TNAME + '… ' + p + '%');
+    showPill('Traduzindo para ' + TNAME + '… ' + p + '%');
   }
 
   function applyBatch(b) {
@@ -289,7 +295,8 @@
         node.nodeValue = lead + parts[i].trim() + trail;
       }
       done += b.nodes.length;
-    }).catch(function () {
+    }).catch(function (e) {
+      lastError = String(e && e.message || e || '');
       failed += 1;
       if (failed > 8) stopped = true;
     }).then(function () {
@@ -328,23 +335,28 @@
     translated = false;
     stopped = false;
     shownPercent = -1;
-    showPill('Translating to ' + TNAME + '… 0%');
+    showPill('Traduzindo para ' + TNAME + '… 0%');
     run(document.body).then(function (ran) {
       if (!ran && done === 0) {
         translating = false;
-        showPill('Nothing to translate');
+        showPill('Nada para traduzir nesta página');
         hidePill(2500);
         return;
       }
       translating = false;
       translated = done > 0;
       if (translated) {
-        showPill('✓ Translated to ' + TNAME, 'Original', untranslate, false);
+        showPill('✓ Traduzido para ' + TNAME, 'Original', untranslate, false);
         pillTimer = setTimeout(function () { hidePill(0); }, 7000);
         watchChanges();
       } else {
-        showPill('Could not translate');
-        hidePill(2500);
+        showPill('Não foi possível traduzir. Verifique a conexão.', 'Tentar de novo', function () {
+          seen = 0; done = 0; failed = 0; totalBatches = 0; doneBatches = 0;
+          var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+          var n = walk.nextNode();
+          while (n) { if (n.__bbOrig === undefined) n.__bbSeen = 0; n = walk.nextNode(); }
+          translateAll();
+        }, true);
       }
     });
   }
@@ -372,11 +384,15 @@
   var timer = null;
   var watched = false;
 
+  var autoWanted = false;
   function schedule() {
-    if (!translated || timer) return;
+    if (timer || translating) return;
+    if (!translated && !autoWanted) return;
     timer = setTimeout(function () {
       timer = null;
+      if (translating) return;
       if (translated) run(document.body);
+      else if (autoWanted) translateAll();
     }, 900);
   }
 
@@ -396,7 +412,7 @@
   }
 
   function offer() {
-    showPill('🌐 Translate to ' + TNAME + '?', 'Translate', translateAll, true);
+    showPill('Traduzir para ' + TNAME + '?', 'Traduzir', translateAll, true);
     pillTimer = setTimeout(function () { hidePill(0); }, 15000);
   }
 
@@ -409,20 +425,45 @@
   window.__bbOriginal = function () { return untranslate(); };
   window.__bbTranslated = function () { return translated; };
 
+  var bootUrl = '';
+  var bootTries = 0;
   function boot() {
-    if (window.__bbBooted) return;
+    var href = String(location.href || '');
+    if (window.__bbBooted && bootUrl === href) return;
+    if (bootUrl && bootUrl !== href) {
+      translated = false; translating = false; stopped = false; autoWanted = false;
+      seen = 0; done = 0; failed = 0; totalBatches = 0; doneBatches = 0;
+    }
+    bootUrl = href;
     window.__bbBooted = 1;
+    var now = window.__bbTrCfg || {};
+    if (now.tl) TL = String(now.tl);
+    if (now.name) TNAME = String(now.name);
+    AUTO = !!now.auto;
     var d = detect();
-    // পেজটা আগেই অনুবাদের ভাষাতেই আছে
+    var textLen = 0;
+    try { textLen = (document.body.innerText || '').trim().length; } catch (e) { }
+    if (!d.code && textLen < 40 && bootTries < 6) {
+      bootTries += 1;
+      window.__bbBooted = 0;
+      setTimeout(boot, 1200);
+      return;
+    }
+    bootTries = 0;
     if (sameLang(d.code, TL)) return;
+    if (!d.code) return;
     if (AUTO) {
-      // ইংরেজি পেজ নিজে থেকে অনুবাদ হয় না; বাকি সব ভাষা হয়
-      if (sameLang(d.code, 'en')) return;
+      autoWanted = true;
+      watchChanges();
       translateAll();
     } else {
       offer();
     }
   }
+  window.__bbTrBoot = boot;
+  window.__bbTrStatus = function () {
+    return JSON.stringify({ tl: TL, auto: AUTO, translated: translated, done: done, failed: failed, error: lastError });
+  };
 
   if (document.body) boot();
   else document.addEventListener('DOMContentLoaded', boot, false);

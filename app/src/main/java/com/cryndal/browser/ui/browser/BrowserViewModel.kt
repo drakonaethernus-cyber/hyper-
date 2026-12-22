@@ -1789,9 +1789,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val js = readAsset("translate.js") ?: return
         val auto = prefs.getBoolean("autotranslate", false)
         val tl = prefs.getString("translang", Lang.defaultTranslateCode()) ?: Lang.defaultTranslateCode()
-        val tname = Langs.name(tl, Lang.isEn())
+        val tname = Langs.nameForApp(tl)
         val cfg = "window.__bbTrCfg={tl:${JSONObject.quote(tl)},auto:$auto,name:${JSONObject.quote(tname)}};"
-        view.evaluateJavascript(cfg + js + if (forceRun) ";window.__bbTranslateNow&&window.__bbTranslateNow();" else "", null)
+        view.evaluateJavascript(cfg + js + if (forceRun) ";window.__bbTranslateNow&&window.__bbTranslateNow();" else ";window.__bbTrBoot&&window.__bbTrBoot();", null)
     }
 
     fun revertTranslation() {

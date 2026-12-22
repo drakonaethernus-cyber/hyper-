@@ -13,12 +13,16 @@
 
 package com.cryndal.browser.core
 
+import java.util.Locale
+
 data class TranslateLanguage(
     val code: String,
     val enName: String,
     val bnName: String
 ) {
     fun display(isEn: Boolean): String = if (isEn) enName else bnName
+
+    fun displayPt(): String = Langs.namePt(code)
 }
 
 object Langs {
@@ -91,4 +95,18 @@ object Langs {
         val idx = CODES.indexOfFirst { it.equals(code, ignoreCase = true) }
         return if (idx >= 0) (if (en) EN[idx] else BN[idx]) else code
     }
+
+    fun namePt(code: String?): String {
+        if (code.isNullOrBlank()) return ""
+        if (code.equals("pt", ignoreCase = true)) return "Português"
+        val ptBr = Locale("pt", "BR")
+        val raw = Locale.forLanguageTag(code).getDisplayLanguage(ptBr)
+        if (raw.isBlank() || raw.equals(code, ignoreCase = true)) {
+            return name(code, true)
+        }
+        return raw.replaceFirstChar { it.titlecase(ptBr) }
+    }
+
+    fun nameForApp(code: String?): String =
+        if (Lang.code() == "pt") namePt(code) else name(code, Lang.isEn())
 }

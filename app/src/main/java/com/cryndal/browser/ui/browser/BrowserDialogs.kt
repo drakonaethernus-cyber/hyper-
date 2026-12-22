@@ -1237,7 +1237,7 @@ fun TranslateOptionsDialog(
     val prefs = remember { PrefsStore.prefs(context) }
     var auto by remember { mutableStateOf(prefs.getBoolean("autotranslate", false)) }
     val curCode = prefs.getString("translang", Lang.defaultTranslateCode()) ?: Lang.defaultTranslateCode()
-    val curName = Langs.name(curCode, Lang.isEn())
+    val curName = Langs.nameForApp(curCode)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1293,7 +1293,8 @@ fun TranslateLanguagePickerDialog(
     val filtered = remember(search) {
         val q = search.trim().lowercase(Locale.US)
         if (q.isEmpty()) all else all.filter {
-            it.enName.lowercase(Locale.US).contains(q) ||
+            it.displayPt().lowercase(Locale.US).contains(q) ||
+                it.enName.lowercase(Locale.US).contains(q) ||
                 it.bnName.lowercase(Locale.US).contains(q) ||
                 it.code.lowercase(Locale.US).contains(q)
         }
@@ -1330,7 +1331,7 @@ fun TranslateLanguagePickerDialog(
                         ) {
                             RadioButton(selected = cur == lang.code, onClick = null)
                             Text(
-                                text = lang.display(Lang.isEn()),
+                                text = if (Lang.code() == "pt") lang.displayPt() else lang.display(Lang.isEn()),
                                 modifier = Modifier.padding(start = 10.dp)
                             )
                         }

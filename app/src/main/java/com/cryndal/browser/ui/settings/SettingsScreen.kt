@@ -535,7 +535,7 @@ fun SettingsScreen(
                         SettingsRow(
                             iconRes = R.drawable.ic_translate,
                             title = Lang.t("অনুবাদের ভাষা"),
-                            subtitle = Langs.name(transLang, isEn),
+                            subtitle = Langs.nameForApp(transLang),
                             tag = "settings_translate_lang_row",
                             trailingChevron = true,
                             onClick = { showTransLangDialog = true }
@@ -1279,7 +1279,8 @@ fun SettingsScreen(
             val q = query.trim().lowercase(Locale.ROOT)
             if (q.isEmpty()) Langs.all
             else Langs.all.filter {
-                it.display(isEn).lowercase(Locale.ROOT).contains(q) ||
+                it.displayPt().lowercase(Locale.ROOT).contains(q) ||
+                    it.display(isEn).lowercase(Locale.ROOT).contains(q) ||
                     it.code.lowercase(Locale.ROOT).startsWith(q)
             }
         }
@@ -1312,7 +1313,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(item.display(isEn))
+                                Text(if (Lang.code() == "pt") item.displayPt() else item.display(isEn))
                                 if (item.code.equals(transLang, ignoreCase = true)) {
                                     Text("✓", color = cs.primary)
                                 }
