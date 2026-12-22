@@ -1732,6 +1732,7 @@ fun BookmarksSheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var showVideos by remember { mutableStateOf(false) }
     val filtered = remember(items, query) {
         val q = query.trim().lowercase(Locale.US)
         if (q.isEmpty()) items else items.filter {
@@ -1835,7 +1836,20 @@ fun HistorySheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("${Lang.t("ইতিহাস")} (${items.size})", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (showVideos) "Vídeos assistidos" else "${Lang.t("ইতিহাস")} (${items.size})",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                IconButton(onClick = { showVideos = !showVideos }) {
+                    Icon(
+                        painterResource(
+                            if (showVideos) R.drawable.ic_history else R.drawable.ic_play_circle
+                        ),
+                        contentDescription = "Vídeos assistidos",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
                 if (items.isNotEmpty()) {
                     TextButton(onClick = onClearAll, modifier = Modifier.testTag("clear_history_button")) {
                         Text(Lang.t("সব মুছুন"))
@@ -1853,39 +1867,32 @@ fun HistorySheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(10.dp))
-                        if (videos.isNotEmpty() && query.isBlank()) {
-              Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.Transparent,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-              ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                Text("Vídeos assistidos", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(6.dp))
-                videos.take(3).forEach { rec ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                            .clickable { onOpenUrl(rec.url) }
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(rec.title.ifBlank { rec.url }, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            Text(rec.url, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showVideos) {
+                if (videos.isEmpty()) {
+                    Text("Nenhum vídeo assistido ainda.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 32.dp))
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(videos, key = { it.url + it.lastAt }) { rec ->
+                            Surface(shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable { onOpenUrl(rec.url) }) {
+                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                    Text(rec.title.ifBlank { rec.url }, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                                    Text(rec.url, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }
-                }
-              }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            if (filtered.isEmpty()) {
+            } else if (filtered.isEmpty()) {
                 Text(
                     text = Lang.t("ইতিহাস খালি।\nকোনো সাইটে গেলে সেটা এখানে জমা হবে।"),
                     style = MaterialTheme.typography.bodyMedium,
