@@ -1346,6 +1346,27 @@ fun SettingsScreen(
             title = { Text("Pasta padrão de downloads") },
             text = {
                 Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                downloadFolder = DownloadFolder.rememberValue(
+                                    context,
+                                    DownloadFolder.SYSTEM_DOWNLOADS
+                                )
+                                showDownloadFolderDialog = false
+                                onSettingsChanged()
+                            }
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(DownloadFolder.SYSTEM_DOWNLOADS_LABEL)
+                        if (DownloadFolder.isSystemDownloads(downloadFolder)) {
+                            Text("✓", color = cs.primary)
+                        }
+                    }
                     if (downloadFavorites.isNotEmpty()) {
                         downloadFavorites.forEach { favorite ->
                             Row(
@@ -1370,11 +1391,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    } else {
-                        Text(
-                            "Nenhuma pasta escolhida",
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
-                        )
                     }
                     Row(
                         modifier = Modifier

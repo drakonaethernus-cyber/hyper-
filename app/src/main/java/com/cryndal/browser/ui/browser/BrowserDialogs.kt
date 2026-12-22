@@ -1766,6 +1766,35 @@ fun DownloadConfirmDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("Pasta de destino", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            folder = DownloadFolder.rememberValue(
+                                context,
+                                DownloadFolder.SYSTEM_DOWNLOADS
+                            )
+                        }
+                        .height(38.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = DownloadFolder.isSystemDownloads(folder),
+                        onClick = {
+                            folder = DownloadFolder.rememberValue(
+                                context,
+                                DownloadFolder.SYSTEM_DOWNLOADS
+                            )
+                        },
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        DownloadFolder.SYSTEM_DOWNLOADS_LABEL,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1
+                    )
+                }
                 if (favorites.isNotEmpty()) {
                     favorites.forEach { favorite ->
                         Row(
@@ -1792,12 +1821,6 @@ fun DownloadConfirmDialog(
                             )
                         }
                     }
-                } else {
-                    Text(
-                        "Nenhuma pasta escolhida",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
                 }
                 Row(
                     modifier = Modifier

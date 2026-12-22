@@ -25,6 +25,8 @@ import org.json.JSONObject
  */
 object DownloadFolder {
     private const val PREFIX = "tree:"
+    const val SYSTEM_DOWNLOADS = "system:downloads"
+    const val SYSTEM_DOWNLOADS_LABEL = "Downloads do sistema"
     const val KEY_LABEL = "download_folder_label"
     private const val KEY_FAVORITES = "download_folder_favorites"
     private const val MAX_FAVORITES = 3
@@ -32,6 +34,8 @@ object DownloadFolder {
     data class Favorite(val folder: String, val label: String)
 
     fun isTree(folder: String?): Boolean = folder?.startsWith(PREFIX) == true
+
+    fun isSystemDownloads(folder: String?): Boolean = folder == SYSTEM_DOWNLOADS
 
     fun encode(uri: Uri): String = PREFIX + uri.toString()
 
@@ -45,12 +49,15 @@ object DownloadFolder {
     }
 
     /**
-     * Sem pasta predefinida: só vale a pasta escolhida no gerenciador.
-     * Valores antigos como Download/Downloads/Hyper viram nenhuma pasta,
-     * para o usuário escolher um caminho real antes do primeiro download.
+     * Sem pasta predefinida automática: só vale destino escolhido pelo
+     * usuário, seja pasta do gerenciador ou Downloads do sistema.
+     * Valores antigos como Download/Downloads/Hyper viram nenhuma pasta.
      */
-    fun normalize(folder: String?): String =
-        if (isTree(folder) && decode(folder) != null) folder!! else ""
+    fun normalize(folder: String?): String = when {
+        isSystemDownloads(folder) -> SYSTEM_DOWNLOADS
+        isTree(folder) && decode(folder) != null -> folder!!
+        else -> ""
+    }
 
     fun current(context: Context): String =
         normalize(PrefsStore.prefs(context.applicationContext).getString("download_folder", null))
@@ -58,6 +65,7 @@ object DownloadFolder {
     fun hasChosen(folder: String?): Boolean = normalize(folder).isNotEmpty()
 
     fun hasWritePermission(context: Context, folder: String?): Boolean {
+        if (isSystemDownloads(folder)) return true
         val treeUri = decode(folder) ?: return false
         return context.applicationContext.contentResolver.persistedUriPermissions.any {
             it.uri == treeUri && it.isWritePermission
@@ -67,6 +75,7 @@ object DownloadFolder {
     fun label(context: Context, folder: String?): String {
         val f = normalize(folder)
         if (f.isEmpty()) return "Nenhuma pasta escolhida"
+        if (isSystemDownloads(f)) return SYSTEM_DOWNLOADS_LABEL
         return favorites(context).firstOrNull { it.folder == f }?.label
             ?.takeIf { it.isNotBlank() }
             ?: treeName(context, decode(f))
@@ -84,7 +93,7 @@ object DownloadFolder {
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
                     val folder = normalize(item.optString("folder"))
-                    if (folder.isNotEmpty() && parsed.none { it.folder == folder }) {
+                    if (isTree(folder) && parsed.none { it.folder == folder }) {
                         parsed += Favorite(
                             folder,
                             item.optString("label").takeIf { it.isNotBlank() }
@@ -99,7 +108,7 @@ object DownloadFolder {
         }
         if (parsed.isEmpty()) {
             val current = current(context)
-            if (current.isNotEmpty()) {
+            if (isTree(current)) {
                 parsed += Favorite(
                     current,
                     prefs.getString(KEY_LABEL, null)?.takeIf { it.isNotBlank() }

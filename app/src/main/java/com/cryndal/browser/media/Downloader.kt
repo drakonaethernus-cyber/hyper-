@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.os.Looper
 import android.webkit.CookieManager
 import android.widget.Toast
@@ -247,7 +248,8 @@ object Downloader {
         _lastError.value =
             "Não foi possível salvar o arquivo baixado. Verifique a pasta de destino."
         val diagnostic =
-            "etapa=salvar; estrategia=$detail; pasta=escolhida;" +
+            "etapa=salvar; estrategia=$detail; pasta=" +
+                "${if (DownloadFolder.isSystemDownloads(target)) "downloads-sistema" else "escolhida"};" +
                 " rotulo=${DownloadFolder.label(context, target)};" +
                 " permissaoEscrita=${DownloadFolder.hasWritePermission(context, target)};" +
                 " extensao=${name.substringAfterLast('.', "?")};" +
@@ -282,6 +284,9 @@ object Downloader {
             lastPublishError = IllegalStateException("arquivo temporário vazio")
             lastPublishDetail = "temporário vazio"
             return null
+        }
+        if (DownloadFolder.isSystemDownloads(folder)) {
+            return publishToSystemDownloads(context, src, name, safeMime, expected)
         }
         if (DownloadFolder.isTree(folder)) {
             return publishToTree(context, src, name, safeMime, folder, expected)
@@ -403,6 +408,119 @@ object Downloader {
             }
             return null
         }
+    }
+
+
+    /**
+     * Downloads do sistema pelo MediaStore, só quando o usuário escolhe
+     * esse destino. Confere nomes existentes e, se o registro rejeitar
+     * por arquivo único, tenta o próximo número: nome, nome (1), nome (2).
+     */
+    private fun publishToSystemDownloads(
+        context: Context,
+        src: File,
+        name: String,
+        mime: String,
+        expected: Long
+    ): Uri? {
+        if (Build.VERSION.SDK_INT < 29) {
+            lastPublishError = IllegalStateException("MediaStore Downloads exige Android 10 ou mais novo")
+            lastPublishDetail = "downloads-sistema android-antigo"
+            return null
+        }
+        val collections = listOf(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            MediaStore.Files.getContentUri("external")
+        )
+        val existing = existingDisplayNames(context, collections, name)
+        var attempt = 0
+        var number = 0
+        while (attempt < 100) {
+            var candidate = if (number == 0) name else numbered(name, number)
+            while (candidate.lowercase(Locale.US) in existing) {
+                number++
+                candidate = numbered(name, number)
+            }
+            attempt++
+            var uri: Uri? = null
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, candidate)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS
+                    )
+                }
+                uri = context.contentResolver.insert(collections[0], values)
+                    ?: throw IllegalStateException("MediaStore Downloads insert retornou nulo")
+                var copied = 0L
+                val out = context.contentResolver.openOutputStream(uri, "w")
+                    ?: throw IllegalStateException("openOutputStream Downloads retornou nulo")
+                FileInputStream(src).use { input ->
+                    out.use { o ->
+                        val buf = ByteArray(65536)
+                        var read: Int
+                        while (input.read(buf).also { read = it } > 0) {
+                            o.write(buf, 0, read)
+                            copied += read
+                        }
+                        o.flush()
+                    }
+                }
+                if (copied != expected) {
+                    throw IllegalStateException("cópia incompleta $copied de $expected bytes")
+                }
+                lastPublishDetail =
+                    "downloads-sistema nomeFinal=$candidate tentativas=$attempt " +
+                        "existentes=${existing.size} relative=${Environment.DIRECTORY_DOWNLOADS}"
+                return uri
+            } catch (e: Throwable) {
+                lastPublishError = e
+                lastPublishDetail =
+                    "downloads-sistema nomeTentado=$candidate tentativas=$attempt " +
+                        "existentes=${existing.size} relative=${Environment.DIRECTORY_DOWNLOADS}"
+                if (uri != null) {
+                    try { context.contentResolver.delete(uri, null, null) } catch (_: Throwable) {}
+                }
+                val msg = e.message.orEmpty().lowercase(Locale.US)
+                val uniqueConflict = "unique" in msg || "already exists" in msg ||
+                    "failed to build unique file" in msg
+                if (!uniqueConflict) return null
+                existing += candidate.lowercase(Locale.US)
+                number++
+            }
+        }
+        lastPublishError = IllegalStateException("sem nome livre em Downloads após 100 tentativas")
+        lastPublishDetail = "downloads-sistema tentativas=100 existentes=${existing.size}"
+        return null
+    }
+
+    private fun existingDisplayNames(
+        context: Context,
+        collections: List<Uri>,
+        name: String
+    ): MutableSet<String> {
+        val existing = mutableSetOf<String>()
+        val dot = name.lastIndexOf('.')
+        val base = if (dot <= 0) name else name.substring(0, dot)
+        for (collection in collections) {
+            try {
+                context.contentResolver.query(
+                    collection,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                    arrayOf("$base%"),
+                    null
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.let { existing += it.lowercase(Locale.US) }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        return existing
     }
 
     private fun publishToTree(
