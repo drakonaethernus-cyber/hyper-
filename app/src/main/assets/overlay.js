@@ -44,10 +44,10 @@
     else if (epLinks >= 5 && !hasPlayer) kind = "lista";
     else if (/search|busca|browse|categoria|genero|filme|filmes|serie|series|anime|animes|dorama|doramas|novela|novelas|desenho|desenhos|lancamentos|populares/.test(url)) kind = "inicial";
     if (!kind) return "";
-    // Sem pontos suficientes, nao e site de midia: nao mexe.
-    // Sinais fortes no endereco valem mesmo antes do texto carregar.
-    var strong = /episodio|assistir|lista-de-episodios|\/anime\/|\/serie\//.test(url);
-    if (!strong && mediaScore() < 2) return "";
+    // Pontos so barram pagina sem nenhum sinal de midia depois de
+    // carregada; nunca atrasam a sobrescrita.
+    if (document.readyState === "complete" && mediaScore() < 2 &&
+        !/episodio|assistir|lista-de-episodios|anime|serie|filme/.test(url)) return "";
     return kind;
   }
 
