@@ -3,8 +3,8 @@
 // Lista de episodios: episodios organizados em grade limpa.
 // Player: nao mexe. Botao fechar volta ao site original.
 (function () {
-  if (window.__hyperOverlay) return;
-  window.__hyperOverlay = true;
+  if (document.getElementById("__hyper_overlay") ||
+      document.getElementById("__hyper_player_theme")) return;
 
   function norm(s) {
     return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

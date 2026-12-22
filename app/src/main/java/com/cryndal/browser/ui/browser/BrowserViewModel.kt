@@ -1396,6 +1396,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (view != null && url != null && !isHomeUrl(url)) {
                 tab.pageCommittedAtMs = System.currentTimeMillis()
                 injectCosmeticAndShield(view, url)
+                injectPageType(view)
                 injectPlayer(view)
                 if (prefs.getBoolean("js", true)) {
                     if (isRealPage(url)) {
@@ -1457,6 +1458,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (u == "about:blank") return
             val changed = u != tab.url
             tab.url = u
+            if (changed && view != null && isRealPage(u) && !isHomeUrl(u)) injectPageType(view)
             if (isRealPage(u) && !isDownloadUrl(u)) tab.lastGood = u
             if (isHomeUrl(u) && tab.id == _activeTabId.value) showBars()
             val t = view?.title
