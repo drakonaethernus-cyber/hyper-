@@ -156,7 +156,7 @@ fun SettingsScreen(
     var searchEngine by remember { mutableStateOf(prefs.getString("search", "google") ?: "google") }
     var dlMgr by remember { mutableStateOf(prefs.getString("dlmgr", "builtin") ?: "builtin") }
     var confirmDownload by remember { mutableStateOf(prefs.getBoolean("confirm_download", true)) }
-    var downloadFolder by remember { mutableStateOf(DownloadFolder.normalize(prefs.getString("download_folder", "Download"))) }
+    var downloadFolder by remember { mutableStateOf(DownloadFolder.normalize(prefs.getString("download_folder", null))) }
     var showDownloadFolderDialog by remember { mutableStateOf(false) }
     val downloadFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -1344,29 +1344,22 @@ fun SettingsScreen(
             title = { Text("Pasta padrão de downloads") },
             text = {
                 Column {
-                    buildList {
-                        add("Download" to "Downloads")
-                                    if (DownloadFolder.isTree(downloadFolder)) {
-                            add(downloadFolder to DownloadFolder.label(context, downloadFolder))
-                        }
-                    }.forEach { (value, label) ->
+                    if (DownloadFolder.hasChosen(downloadFolder)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    downloadFolder = value
-                                    prefs.edit().putString("download_folder", value).apply()
-                                    showDownloadFolderDialog = false
-                                    onSettingsChanged()
-                                }
                                 .padding(vertical = 10.dp, horizontal = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(label)
-                            if (downloadFolder == value) Text("✓", color = cs.primary)
+                            Text(DownloadFolder.label(context, downloadFolder))
+                            Text("✓", color = cs.primary)
                         }
+                    } else {
+                        Text(
+                            "Nenhuma pasta escolhida",
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
+                        )
                     }
                     Row(
                         modifier = Modifier

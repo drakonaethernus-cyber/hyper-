@@ -1763,24 +1763,23 @@ fun DownloadConfirmDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("Pasta de destino", style = MaterialTheme.typography.labelLarge)
-                val options = buildList {
-                    add("Download" to "Downloads")
-                    if (DownloadFolder.isTree(folder)) {
-                        add(folder to (chosenLabel ?: "Pasta escolhida"))
-                    }
-                }
-                options.forEach { (value, label) ->
+                if (DownloadFolder.hasChosen(folder)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { folder = DownloadFolder.rememberValue(context, value) }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = folder == value, onClick = { folder = DownloadFolder.rememberValue(context, value) })
+                        RadioButton(selected = true, onClick = {})
                         Spacer(Modifier.width(8.dp))
-                        Text(label)
+                        Text(chosenLabel ?: DownloadFolder.label(context, folder))
                     }
+                } else {
+                    Text(
+                        "Nenhuma pasta escolhida",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
                 }
                 Row(
                     modifier = Modifier
@@ -1798,7 +1797,10 @@ fun DownloadConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(DownloadFolder.rememberValue(context, folder)) }) { Text("Baixar") }
+            TextButton(
+                onClick = { onConfirm(DownloadFolder.rememberValue(context, folder)) },
+                enabled = DownloadFolder.hasChosen(folder)
+            ) { Text("Baixar") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancelar") }

@@ -77,7 +77,7 @@ object Downloader {
         @Volatile var stop: Boolean = false
         @Volatile var paused: Boolean = false
         @Volatile var phase: String = Lang.t("সংযোগ হচ্ছে…")
-        @Volatile var folder: String = Environment.DIRECTORY_DOWNLOADS
+        @Volatile var folder: String = ""
 
         fun percent(): Int = if (total <= 0) 0 else ((done * 100L) / total).toInt().coerceIn(0, 100)
 
@@ -200,6 +200,7 @@ object Downloader {
     }
 
     fun emitCompleted(name: String, uri: Uri?, mime: String, selfUpdate: Boolean) {
+        _lastError.value = null
         _completedEvents.tryEmit(DownloadCompletedEvent(name, uri, mime, selfUpdate))
     }
 
@@ -219,49 +220,45 @@ object Downloader {
         src: File,
         name: String,
         mime: String?,
-        folder: String = Environment.DIRECTORY_DOWNLOADS
+        folder: String = DownloadFolder.current(context)
     ): Uri? {
         lastPublishError = null
         lastPublishDetail = ""
         val target = DownloadFolder.normalize(folder)
-        val uri = publishFileInternal(context, src, name, mime, target)
-        if (uri != null) return uri
-        val firstError = lastPublishError
-        val firstDetail = lastPublishDetail
-        if (target != Environment.DIRECTORY_DOWNLOADS) {
-            val fallback = publishFileInternal(
-                context, src, name, mime, Environment.DIRECTORY_DOWNLOADS
+        if (!DownloadFolder.hasChosen(target)) {
+            val msg = "Escolha uma pasta de destino para baixar."
+            _lastError.value = msg
+            CrashLog.recordDetails(
+                context, "download-sem-pasta",
+                "etapa=salvar; pasta=nenhuma; permissao=nao-aplicavel;" +
+                    " extensao=${name.substringAfterLast('.', "?")}; mime=${mime.orEmpty()};" +
+                    " bytes=${src.length()}; android=${Build.VERSION.SDK_INT}",
+                IllegalStateException("nenhuma pasta de destino escolhida")
             )
-            if (fallback != null) {
-                _lastError.value =
-                    "Não foi possível salvar na pasta escolhida. Arquivo salvo em Downloads."
-                if (firstError != null) {
-                    CrashLog.recordDetails(
-                        context, "download-pasta-fallback",
-                        "Pasta escolhida falhou ($firstDetail), salvo em Downloads",
-                        firstError
-                    )
-                }
-                return fallback
-            }
+            return null
         }
-        // Keep the original cause in Diagnóstico; never replace it with a
-        // generic invented exception.
-        val error = lastPublishError ?: firstError
-        val detail = lastPublishDetail.ifBlank { firstDetail }
+        val uri = publishFileInternal(context, src, name, mime, target)
+        if (uri != null) {
+            _lastError.value = null
+            return uri
+        }
+        val error = lastPublishError
+        val detail = lastPublishDetail
         _lastError.value =
             "Não foi possível salvar o arquivo baixado. Verifique a pasta de destino."
+        val diagnostic =
+            "etapa=salvar; estrategia=$detail; pasta=escolhida;" +
+                " rotulo=${DownloadFolder.label(context, target)};" +
+                " permissaoEscrita=${DownloadFolder.hasWritePermission(context, target)};" +
+                " extensao=${name.substringAfterLast('.', "?")};" +
+                " mime=${mime.orEmpty()}; bytes=${src.length()};" +
+                " android=${Build.VERSION.SDK_INT}"
         if (error != null) {
-            CrashLog.recordDetails(
-                context, "download-salvar",
-                "Falha ao salvar: $detail; arquivo=${name.substringAfterLast('.', "?")};" +
-                    " mime=${mime.orEmpty()}; bytes=${src.length()}",
-                error
-            )
+            CrashLog.recordDetails(context, "download-salvar", diagnostic, error)
         } else {
             CrashLog.recordMessage(
                 context, "download-salvar",
-                "Falha ao salvar sem exceção: $detail; bytes=${src.length()}"
+                "Falha ao salvar sem exceção: $diagnostic"
             )
         }
         return null
@@ -273,7 +270,7 @@ object Downloader {
         src: File,
         name: String,
         mime: String?,
-        folder: String = Environment.DIRECTORY_DOWNLOADS
+        folder: String = ""
     ): Uri? {
         val safeMime = when {
             name.endsWith(".apk", true) -> "application/vnd.android.package-archive"
@@ -553,15 +550,21 @@ object Downloader {
                     ?: fileName("download", null, parsedMime)
                 val temp = File(appCtx.cacheDir, "dl_blob_${System.currentTimeMillis()}.tmp")
                 FileOutputStream(temp).use { it.write(bytes) }
-                val folder = PrefsStore.prefs(appCtx)
-                    .getString("download_folder", Environment.DIRECTORY_DOWNLOADS)
-                    ?: Environment.DIRECTORY_DOWNLOADS
+                val folder = DownloadFolder.current(appCtx)
                 val uri = publishFile(appCtx, temp, name, parsedMime, folder)
                 temp.delete()
                 if (uri == null) {
-                    toast(appCtx, "Não foi possível salvar o arquivo baixado.")
+                    toast(
+                        appCtx,
+                        if (DownloadFolder.hasChosen(folder)) {
+                            "Não foi possível salvar o arquivo baixado."
+                        } else {
+                            "Escolha uma pasta de destino em Configurações, Downloads."
+                        }
+                    )
                     return@Thread
                 }
+                _lastError.value = null
                 PrefsStore.addDownloadRecord(
                     context = appCtx,
                     name = name,
@@ -572,8 +575,15 @@ object Downloader {
                 )
                 emitCompleted(name, uri, parsedMime, false)
                 toast(appCtx, Lang.t("ডাউনলোড সম্পন্ন") + ": " + name)
-            } catch (_: Exception) {
-                toast(appCtx, Lang.t("নেটওয়ার্ক সমস্যা, ফাইলটা নামানো যায়নি"))
+            } catch (e: Exception) {
+                CrashLog.recordDetails(
+                    appCtx, "download-dados",
+                    "etapa=salvar-dados; pasta=${if (DownloadFolder.hasChosen(DownloadFolder.current(appCtx))) "escolhida" else "nenhuma"};" +
+                        " android=${Build.VERSION.SDK_INT}",
+                    e
+                )
+                _lastError.value = "Não foi possível salvar o arquivo baixado. Tente de novo."
+                toast(appCtx, "Não foi possível salvar o arquivo baixado. Tente de novo.")
             }
         }.start()
     }
@@ -586,7 +596,7 @@ object Downloader {
         mime: String?,
         len: Long,
         referer: String? = null,
-        folder: String = Environment.DIRECTORY_DOWNLOADS
+        folder: String = DownloadFolder.current(context)
     ) {
         val appCtx = context.applicationContext
         var task: Task? = null
@@ -596,7 +606,19 @@ object Downloader {
             task = created
             created.total = if (len > 0) len else 0L
             created.selfUpdate = isAppUpdate(url, created.name)
-            created.folder = folder.ifBlank { Environment.DIRECTORY_DOWNLOADS }
+            created.folder = DownloadFolder.normalize(folder)
+            if (!DownloadFolder.hasChosen(created.folder)) {
+                val msg = "Escolha uma pasta de destino para baixar."
+                _lastError.value = msg
+                CrashLog.recordDetails(
+                    appCtx, "download-sem-pasta",
+                    "etapa=iniciar; pasta=nenhuma; extensao=${created.name.substringAfterLast('.', "?")};" +
+                        " mime=${mime.orEmpty()}; bytesEsperados=$len; android=${Build.VERSION.SDK_INT}",
+                    IllegalStateException("nenhuma pasta de destino escolhida")
+                )
+                toast(appCtx, msg)
+                return
+            }
             _lastError.value = null
             addTask(created)
             DownloadService.start(appCtx)
@@ -639,6 +661,8 @@ object Downloader {
         // marcar como concluído nem abrir instalador com arquivo parcial.
         val temp = File(ctx.cacheDir, "dl_" + task.id + ".part")
         var fail: String? = null
+        var failCause: Throwable? = null
+        var httpCode: Int? = null
         var incompleteAttempts = 0
         val maxIncompleteAttempts = 4
 
@@ -675,6 +699,7 @@ object Downloader {
                     }
 
                     val code = cn.responseCode
+                    httpCode = code
                     if (code == 416 && task.total > 0L && resumeFrom >= task.total) {
                         streamEnded = true
                     } else if (code !in 200..399) {
@@ -731,7 +756,8 @@ object Downloader {
                             }
                         }
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    failCause = e
                     if (task.stop) break
                     // Queda de rede no meio: tenta retomar do ponto gravado.
                     streamEnded = true
@@ -763,9 +789,10 @@ object Downloader {
                 }
                 break
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            failCause = e
             if (!task.stop && fail == null) {
-                fail = Lang.t("নেটওয়ার্ক সমস্যা, ফাইলটা নামানো যায়নি")
+                fail = "Não foi possível concluir o download. Tente de novo."
             }
         }
 
@@ -794,7 +821,19 @@ object Downloader {
         if (fail != null) {
             removeTask(task)
             try { temp.delete() } catch (_: Exception) {}
-            reportError(ctx, "download-falhou", fail)
+            _lastError.value = fail
+            val diagnostic =
+                "etapa=baixar; pasta=escolhida; rotulo=${DownloadFolder.label(ctx, task.folder)};" +
+                    " permissaoEscrita=${DownloadFolder.hasWritePermission(ctx, task.folder)};" +
+                    " http=${httpCode ?: "sem-resposta"}; recebido=${task.done};" +
+                    " esperado=${task.total}; tentativasRetomada=$incompleteAttempts;" +
+                    " extensao=${task.name.substringAfterLast('.', "?")};" +
+                    " mime=${task.mime}; android=${Build.VERSION.SDK_INT}"
+            if (failCause != null) {
+                CrashLog.recordDetails(ctx, "download-falhou", diagnostic, failCause!!)
+            } else {
+                CrashLog.recordMessage(ctx, "download-falhou", "$fail; $diagnostic")
+            }
             Notify.fail(ctx, task.name, fail)
             toast(ctx, fail)
             return
@@ -814,6 +853,7 @@ object Downloader {
                 return
             }
 
+            _lastError.value = null
             task.name = publishedName(ctx, record, task.name)
             PrefsStore.addDownloadRecord(
                 context = ctx,

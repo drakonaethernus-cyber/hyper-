@@ -38,24 +38,33 @@ object DownloadFolder {
         }
     }
 
-    /** Pastas pré-definidas antigas com nome Hyper não existem mais. */
-    fun normalize(folder: String?): String = when (folder) {
-        "Download/Hyper", "Downloads/Hyper", "Pictures/Hyper", "Imagens/Hyper", "Movies/Hyper", "Vídeos/Hyper", null, "" -> "Download"
-        else -> folder
+    /**
+     * Sem pasta predefinida: só vale a pasta escolhida no gerenciador.
+     * Valores antigos como Download/Downloads/Hyper viram nenhuma pasta,
+     * para o usuário escolher um caminho real antes do primeiro download.
+     */
+    fun normalize(folder: String?): String =
+        if (isTree(folder) && decode(folder) != null) folder!! else ""
+
+    fun current(context: Context): String =
+        normalize(PrefsStore.prefs(context.applicationContext).getString("download_folder", null))
+
+    fun hasChosen(folder: String?): Boolean = normalize(folder).isNotEmpty()
+
+    fun hasWritePermission(context: Context, folder: String?): Boolean {
+        val treeUri = decode(folder) ?: return false
+        return context.applicationContext.contentResolver.persistedUriPermissions.any {
+            it.uri == treeUri && it.isWritePermission
+        }
     }
 
     fun label(context: Context, folder: String?): String {
-        return when (val f = normalize(folder)) {
-            "Download" -> "Downloads"
-            else -> if (isTree(f)) {
-                PrefsStore.prefs(context).getString(KEY_LABEL, null)
-                    ?.takeIf { it.isNotBlank() }
-                    ?: treeName(context, decode(f))
-                    ?: "Pasta escolhida"
-            } else {
-                f
-            }
-        }
+        val f = normalize(folder)
+        if (f.isEmpty()) return "Nenhuma pasta escolhida"
+        return PrefsStore.prefs(context).getString(KEY_LABEL, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: treeName(context, decode(f))
+            ?: "Pasta escolhida"
     }
 
     fun treeName(context: Context, treeUri: Uri?): String? {
@@ -82,13 +91,17 @@ object DownloadFolder {
         }
     }
 
-    /** Guarda a opção selecionada como preferência, sem voltar para pasta antiga. */
+    /** Guarda somente a pasta escolhida; valor predefinido limpa a preferência. */
     fun rememberValue(context: Context, folder: String): String {
         val value = normalize(folder)
         try {
-            PrefsStore.prefs(context.applicationContext).edit()
-                .putString("download_folder", value)
-                .apply()
+            val edit = PrefsStore.prefs(context.applicationContext).edit()
+            if (value.isEmpty()) {
+                edit.remove("download_folder").remove(KEY_LABEL)
+            } else {
+                edit.putString("download_folder", value)
+            }
+            edit.apply()
         } catch (e: Throwable) {
             CrashLog.record(context.applicationContext, "download-pasta-guardar", e)
         }

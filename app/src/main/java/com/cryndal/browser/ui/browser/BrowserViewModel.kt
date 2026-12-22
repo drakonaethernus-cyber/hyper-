@@ -6210,21 +6210,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } ?: _toastEvents.tryEmit(Lang.t("নেটওয়ার্ক সমস্যা, ফাইলটা নামানো যায়নি"))
             return
         }
-        if (prefs.getBoolean("confirm_download", true)) {
+        val folder = DownloadFolder.current(appCtx)
+        if (prefs.getBoolean("confirm_download", true) || !DownloadFolder.hasChosen(folder)) {
             _downloadConfirm.value = DownloadConfirmData(
                 url, ua, cd, mime, length,
                 Downloader.fileName(url, cd, mime),
-                DownloadFolder.normalize(prefs.getString("download_folder", "Download"))
+                folder
             )
             return
         }
-        startDownloadChecked(url, ua, cd, mime, length, DownloadFolder.normalize(prefs.getString("download_folder", "Download")))
+        startDownloadChecked(url, ua, cd, mime, length, folder)
     }
 
     fun confirmDownload(folder: String) {
         val data = _downloadConfirm.value ?: return
+        if (!DownloadFolder.hasChosen(folder)) return
         _downloadConfirm.value = null
-        startDownloadChecked(data.url, data.ua, data.cd, data.mime, data.length, folder)
+        pendingDownloadFolder = DownloadFolder.normalize(folder)
+        startDownloadChecked(data.url, data.ua, data.cd, data.mime, data.length, pendingDownloadFolder)
     }
 
     fun dismissDownloadConfirm() {
@@ -6232,6 +6235,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun startDownloadChecked(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String) {
+        if (!DownloadFolder.hasChosen(folder)) {
+            _downloadConfirm.value = DownloadConfirmData(
+                url, ua, cd, mime, length,
+                Downloader.fileName(url, cd, mime),
+                ""
+            )
+            return
+        }
         // Notificação é opcional: sem permissão o download começa igual,
         // só sem aviso na barra. Só o armazenamento legado bloqueia.
         if (!hasStoragePermissionForLegacyDownload()) {
@@ -6242,9 +6253,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         proceedDownload(url, ua, cd, mime, length, folder)
     }
 
-    private var pendingDownloadFolder: String = "Download"
+    private var pendingDownloadFolder: String = ""
 
     fun proceedDownload(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String = pendingDownloadFolder) {
+        if (!DownloadFolder.hasChosen(folder)) return
         try {
             val pref = prefs.getString("dlmgr", "builtin") ?: "builtin"
             val apps = DownloadApps.list(appCtx, url, mime)
