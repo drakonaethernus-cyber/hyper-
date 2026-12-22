@@ -211,6 +211,9 @@ object Downloader {
         return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
     }
 
+    private var lastPublishError: Throwable? = null
+    private var lastPublishDetail: String = ""
+
     fun publishFile(
         context: Context,
         src: File,
@@ -218,9 +221,13 @@ object Downloader {
         mime: String?,
         folder: String = Environment.DIRECTORY_DOWNLOADS
     ): Uri? {
+        lastPublishError = null
+        lastPublishDetail = ""
         val target = DownloadFolder.normalize(folder)
         val uri = publishFileInternal(context, src, name, mime, target)
         if (uri != null) return uri
+        val firstError = lastPublishError
+        val firstDetail = lastPublishDetail
         if (target != Environment.DIRECTORY_DOWNLOADS) {
             val fallback = publishFileInternal(
                 context, src, name, mime, Environment.DIRECTORY_DOWNLOADS
@@ -228,17 +235,35 @@ object Downloader {
             if (fallback != null) {
                 _lastError.value =
                     "Não foi possível salvar na pasta escolhida. Arquivo salvo em Downloads."
-                CrashLog.recordMessage(
-                    context, "download-pasta-fallback",
-                    "Pasta escolhida falhou, salvo em Downloads"
-                )
+                if (firstError != null) {
+                    CrashLog.recordDetails(
+                        context, "download-pasta-fallback",
+                        "Pasta escolhida falhou ($firstDetail), salvo em Downloads",
+                        firstError
+                    )
+                }
                 return fallback
             }
         }
-        reportError(
-            context, "download-salvar",
+        // Keep the original cause in Diagnóstico; never replace it with a
+        // generic invented exception.
+        val error = lastPublishError ?: firstError
+        val detail = lastPublishDetail.ifBlank { firstDetail }
+        _lastError.value =
             "Não foi possível salvar o arquivo baixado. Verifique a pasta de destino."
-        )
+        if (error != null) {
+            CrashLog.recordDetails(
+                context, "download-salvar",
+                "Falha ao salvar: $detail; arquivo=${name.substringAfterLast('.', "?")};" +
+                    " mime=${mime.orEmpty()}; bytes=${src.length()}",
+                error
+            )
+        } else {
+            CrashLog.recordMessage(
+                context, "download-salvar",
+                "Falha ao salvar sem exceção: $detail; bytes=${src.length()}"
+            )
+        }
         return null
     }
 
@@ -250,55 +275,46 @@ object Downloader {
         mime: String?,
         folder: String = Environment.DIRECTORY_DOWNLOADS
     ): Uri? {
-        val safeMime = if (mime.isNullOrEmpty()) "application/octet-stream" else mime
+        val safeMime = when {
+            name.endsWith(".apk", true) -> "application/vnd.android.package-archive"
+            mime.isNullOrEmpty() -> "application/octet-stream"
+            else -> mime.substringBefore(';').trim().ifEmpty { "application/octet-stream" }
+        }
         val expected = src.length()
+        if (expected <= 0L) {
+            lastPublishError = IllegalStateException("arquivo temporário vazio")
+            lastPublishDetail = "temporário vazio"
+            return null
+        }
         if (DownloadFolder.isTree(folder)) {
             return publishToTree(context, src, name, safeMime, folder, expected)
         }
         if (Build.VERSION.SDK_INT >= 29) {
-            val collection = when {
-                folder.startsWith("Pictures") -> Uri.parse("content://media/external/images/media")
-                folder.startsWith("Movies") -> Uri.parse("content://media/external/video/media")
-                else -> Uri.parse("content://media/external/downloads")
+            val collections = when {
+                folder.startsWith("Pictures") ->
+                    listOf(Uri.parse("content://media/external/images/media"))
+                folder.startsWith("Movies") ->
+                    listOf(Uri.parse("content://media/external/video/media"))
+                else -> listOf(
+                    Uri.parse("content://media/external/downloads"),
+                    Uri.parse("content://media/external/file")
+                )
             }
-            val finalName = uniqueDisplayName(context, collection, folder, name)
-            val cv = ContentValues().apply {
-                put("_display_name", finalName)
-                put("mime_type", safeMime)
-                put("relative_path", folder.trimEnd('/') + "/")
-            }
-            val uri = try {
-                context.contentResolver.insert(collection, cv)
-            } catch (e: Throwable) {
-                CrashLog.record(context, "download-publicar", e)
-                null
-            } ?: return null
-            var copied = 0L
-            try {
-                val out = context.contentResolver.openOutputStream(uri, "w") ?: run {
-                    try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
-                    return null
-                }
-                FileInputStream(src).use { input ->
-                    out.use { o ->
-                        val buf = ByteArray(65536)
-                        var read: Int
-                        while (input.read(buf).also { read = it } > 0) {
-                            o.write(buf, 0, read)
-                            copied += read
-                        }
-                        o.flush()
+            // Strategy chain: some OEM MediaStore builds reject one shape
+            // (relative_path / pending / mime) and accept another. Try each
+            // and keep the last real exception for Diagnóstico.
+            for (collection in collections) {
+                for (withRelative in listOf(true, false)) {
+                    for (withPending in listOf(true, false)) {
+                        val uri = tryPublishMediaStore(
+                            context, src, name, safeMime, folder, expected,
+                            collection, withRelative, withPending
+                        )
+                        if (uri != null) return uri
                     }
                 }
-            } catch (_: Exception) {
-                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
-                return null
             }
-            if (copied != expected) {
-                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
-                return null
-            }
-            return uri
+            return null
         }
         val dir = File(Environment.getExternalStorageDirectory(), folder)
         if (!dir.exists()) dir.mkdirs()
@@ -319,15 +335,77 @@ object Downloader {
                     try { o.fd.sync() } catch (_: Exception) {}
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            lastPublishError = e
+            lastPublishDetail = "escrita direta pasta=$folder"
             try { candidate.delete() } catch (_: Exception) {}
             return null
         }
         if (copied != expected || candidate.length() != expected) {
+            lastPublishError = IllegalStateException(
+                "cópia incompleta $copied de $expected bytes"
+            )
+            lastPublishDetail = "escrita direta incompleta"
             try { candidate.delete() } catch (_: Exception) {}
             return null
         }
         return Uri.fromFile(candidate)
+    }
+
+    private fun tryPublishMediaStore(
+        context: Context,
+        src: File,
+        name: String,
+        mime: String,
+        folder: String,
+        expected: Long,
+        collection: Uri,
+        withRelative: Boolean,
+        withPending: Boolean
+    ): Uri? {
+        val detail = "MediaStore ${collection.lastPathSegment} relative=$withRelative" +
+            " pending=$withPending pasta=$folder"
+        var uri: Uri? = null
+        try {
+            val finalName = uniqueDisplayName(context, collection, folder, name)
+            val cv = ContentValues().apply {
+                put("_display_name", finalName)
+                put("mime_type", mime)
+                if (withRelative) put("relative_path", folder.trimEnd('/') + "/")
+                if (withPending) put("is_pending", 1)
+            }
+            uri = context.contentResolver.insert(collection, cv)
+                ?: throw IllegalStateException("MediaStore insert retornou nulo")
+            var copied = 0L
+            val out = context.contentResolver.openOutputStream(uri, "w")
+                ?: throw IllegalStateException("openOutputStream retornou nulo")
+            FileInputStream(src).use { input ->
+                out.use { o ->
+                    val buf = ByteArray(65536)
+                    var read: Int
+                    while (input.read(buf).also { read = it } > 0) {
+                        o.write(buf, 0, read)
+                        copied += read
+                    }
+                    o.flush()
+                }
+            }
+            if (copied != expected) {
+                throw IllegalStateException("cópia incompleta $copied de $expected bytes")
+            }
+            if (withPending) {
+                val done = ContentValues().apply { put("is_pending", 0) }
+                context.contentResolver.update(uri, done, null, null)
+            }
+            return uri
+        } catch (e: Throwable) {
+            lastPublishError = e
+            lastPublishDetail = detail
+            if (uri != null) {
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Throwable) {}
+            }
+            return null
+        }
     }
 
     private fun publishToTree(
@@ -338,7 +416,20 @@ object Downloader {
         folder: String,
         expected: Long
     ): Uri? {
-        val treeUri = DownloadFolder.decode(folder) ?: return null
+        val treeUri = DownloadFolder.decode(folder)
+        if (treeUri == null) {
+            lastPublishError = IllegalStateException("URI da pasta escolhida inválida")
+            lastPublishDetail = "pasta escolhida URI inválida"
+            return null
+        }
+        val hasWrite = context.contentResolver.persistedUriPermissions.any {
+            it.uri == treeUri && it.isWritePermission
+        }
+        if (!hasWrite) {
+            lastPublishError = SecurityException("sem permissão persistente de escrita na pasta")
+            lastPublishDetail = "pasta escolhida sem permissão de escrita"
+            return null
+        }
         return try {
             val resolver = context.contentResolver
             val parentUri = DocumentsContract.buildDocumentUriUsingTree(
@@ -354,9 +445,7 @@ object Downloader {
                 resolver.query(
                     childrenUri,
                     arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                    null,
-                    null,
-                    null
+                    null, null, null
                 )?.use { cursor ->
                     while (cursor.moveToNext()) {
                         cursor.getString(0)?.let { existing.add(it) }
@@ -368,13 +457,15 @@ object Downloader {
             var n = 1
             while (finalName in existing) finalName = numbered(name, n++)
             val docUri = DocumentsContract.createDocument(resolver, parentUri, mime, finalName)
-                ?: return null
+                ?: DocumentsContract.createDocument(
+                    resolver, parentUri, "application/octet-stream", finalName
+                )
+                ?: throw IllegalStateException("createDocument retornou nulo")
             var copied = 0L
             try {
-                val out = resolver.openOutputStream(docUri, "w") ?: run {
-                    try { DocumentsContract.deleteDocument(resolver, docUri) } catch (_: Throwable) {}
-                    return null
-                }
+                val out = resolver.openOutputStream(docUri, "wt")
+                    ?: resolver.openOutputStream(docUri, "w")
+                    ?: throw IllegalStateException("openOutputStream da pasta retornou nulo")
                 FileInputStream(src).use { input ->
                     out.use { o ->
                         val buf = ByteArray(65536)
@@ -387,17 +478,17 @@ object Downloader {
                     }
                 }
             } catch (e: Throwable) {
-                CrashLog.record(context, "download-pasta-escrever", e)
                 try { DocumentsContract.deleteDocument(resolver, docUri) } catch (_: Throwable) {}
-                return null
+                throw e
             }
             if (copied != expected) {
                 try { DocumentsContract.deleteDocument(resolver, docUri) } catch (_: Throwable) {}
-                return null
+                throw IllegalStateException("cópia incompleta $copied de $expected bytes")
             }
             docUri
         } catch (e: Throwable) {
-            CrashLog.record(context, "download-pasta-publicar", e)
+            lastPublishError = e
+            lastPublishDetail = "pasta escolhida (SAF)"
             null
         }
     }
@@ -711,11 +802,13 @@ object Downloader {
 
         try {
             val record = publishFile(ctx, temp, task.name, task.mime, task.folder)
-            try { temp.delete() } catch (_: Exception) {}
+            if (record != null) {
+                try { temp.delete() } catch (_: Exception) {}
+            }
             if (record == null) {
                 removeTask(task)
                 val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
-                reportError(ctx, "download-salvar", msg)
+                _lastError.value = msg
                 Notify.fail(ctx, task.name, msg)
                 toast(ctx, msg)
                 return

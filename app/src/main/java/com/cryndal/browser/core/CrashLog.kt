@@ -94,6 +94,12 @@ object CrashLog {
         }
     }
 
+    fun recordDetails(context: Context, tag: String, details: String, error: Throwable) {
+        val wrapped = IllegalStateException(sanitize(details))
+        wrapped.initCause(error)
+        record(context, tag, Thread.currentThread(), wrapped)
+    }
+
     fun recordMessage(context: Context, tag: String, message: String) {
         record(context, tag, Thread.currentThread(), IllegalStateException(sanitize(message)))
     }

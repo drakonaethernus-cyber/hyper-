@@ -1730,7 +1730,7 @@ fun DownloadConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var folder by remember(data) { mutableStateOf(data.folder) }
+    var folder by remember(data) { mutableStateOf(DownloadFolder.normalize(data.folder)) }
     var chosenLabel by remember(data) {
         mutableStateOf(
             if (DownloadFolder.isTree(data.folder)) DownloadFolder.label(context, data.folder) else null
@@ -1773,11 +1773,11 @@ fun DownloadConfirmDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { folder = value }
+                            .clickable { folder = DownloadFolder.rememberValue(context, value) }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = folder == value, onClick = { folder = value })
+                        RadioButton(selected = folder == value, onClick = { folder = DownloadFolder.rememberValue(context, value) })
                         Spacer(Modifier.width(8.dp))
                         Text(label)
                     }
@@ -1798,7 +1798,7 @@ fun DownloadConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(folder) }) { Text("Baixar") }
+            TextButton(onClick = { onConfirm(DownloadFolder.rememberValue(context, folder)) }) { Text("Baixar") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancelar") }

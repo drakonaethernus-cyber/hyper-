@@ -40,7 +40,7 @@ object DownloadFolder {
 
     /** Pastas pré-definidas antigas com nome Hyper não existem mais. */
     fun normalize(folder: String?): String = when (folder) {
-        "Download/Hyper", "Pictures/Hyper", "Movies/Hyper", null, "" -> "Download"
+        "Download/Hyper", "Downloads/Hyper", "Pictures/Hyper", "Imagens/Hyper", "Movies/Hyper", "Vídeos/Hyper", null, "" -> "Download"
         else -> folder
     }
 
@@ -80,6 +80,19 @@ object DownloadFolder {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    /** Guarda a opção selecionada como preferência, sem voltar para pasta antiga. */
+    fun rememberValue(context: Context, folder: String): String {
+        val value = normalize(folder)
+        try {
+            PrefsStore.prefs(context.applicationContext).edit()
+                .putString("download_folder", value)
+                .apply()
+        } catch (e: Throwable) {
+            CrashLog.record(context.applicationContext, "download-pasta-guardar", e)
+        }
+        return value
     }
 
     /** Guarda a pasta escolhida como padrão e mantém a permissão. */
