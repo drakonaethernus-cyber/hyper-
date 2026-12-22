@@ -51,6 +51,7 @@ import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -658,6 +659,29 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun isGitHubUrl(url: String?): Boolean =
         isGitHubHost(try { Uri.parse(url.orEmpty()).host } catch (_: Exception) { null })
 
+    // Endereço de arquivo para baixar, não de página: tocar nele não pode
+    // substituir a página atual (GitHub builds -> release-assets tela preta).
+    private fun isDownloadUrl(url: String?): Boolean {
+        val uri = try { Uri.parse(url.orEmpty()) } catch (_: Exception) { return false }
+        val host = uri.host?.lowercase(Locale.US).orEmpty()
+        if (host.startsWith("release-assets.")) return true
+        val path = uri.path?.lowercase(Locale.US).orEmpty()
+        if (path.contains("/releases/download/")) return true
+        val ext = path.substringAfterLast('.', "")
+        return ext in setOf(
+            "apk", "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "exe", "msi",
+            "dmg", "iso", "img", "deb", "rpm", "epub", "mobi", "docx", "xlsx", "pptx"
+        )
+    }
+
+    private fun downloadMimeFor(url: String): String? {
+        val ext = try {
+            Uri.parse(url).path?.substringAfterLast('.', "")?.lowercase(Locale.US)
+        } catch (_: Exception) { null }
+        if (ext == "apk") return "application/vnd.android.package-archive"
+        return ext?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+    }
+
     private fun cleanWebViewUserAgent(raw: String): String {
         return raw
             .replace("; wv)", ")")
@@ -1038,6 +1062,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         handleBlobOrDataDownload(this, dlUrl, cd, mime)
                     } else {
                         askDownload(dlUrl, ua, cd, mime, len)
+                        // Se a navegação já trocou a página pelo endereço do
+                        // arquivo, volta para a origem: download não vira aba morta.
+                        val current = url
+                        if (current != null && (current == dlUrl || isDownloadUrl(current))) {
+                            val origin = h.lastGood
+                            post {
+                                if (canGoBack()) {
+                                    goBack()
+                                } else if (!origin.isNullOrEmpty() && origin != current && !isDownloadUrl(origin)) {
+                                    loadUrl(origin)
+                                } else {
+                                    loadUrl(homeUrl())
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1166,6 +1205,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             ) {
                 val isMain = request?.isForMainFrame == true
                 val hasGesture = request?.hasGesture() == true
+                if (isMain && (u.startsWith("http://") || u.startsWith("https://")) && isDownloadUrl(u)) {
+                    // Baixar sem sair da página atual: a aba continua na origem
+                    // (builds do GitHub) e voltar segue funcionando.
+                    askDownload(u, view?.settings?.userAgentString, null, downloadMimeFor(u), -1L)
+                    return true
+                }
                 if (isMain && isRealPage(u) && isRealPage(tab.url) && !isHomeUrl(tab.url) &&
                     shouldBlockTapRedirect(tab, u, uri.host, hasGesture)
                 ) {
@@ -1349,7 +1394,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             tab.url = u
             tab.isLoading = false
             tab.progress = 100
-            if (isRealPage(u)) tab.lastGood = u
+            if (isRealPage(u) && !isDownloadUrl(u)) tab.lastGood = u
 
             if (isHomeUrl(u) && view != null) {
                 tab.title = Lang.t("হোম")
@@ -1362,7 +1407,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } else if (view != null) {
                 val t = view.title
                 if (!t.isNullOrBlank()) tab.title = t
-                if (isRealPage(u) && !tab.isIncognito) {
+                if (isRealPage(u) && !isDownloadUrl(u) && !tab.isIncognito) {
                     recordHistory(tab.title.ifBlank { prettyUrl(u) }, u)
                 }
                 if (!tab.isIncognito && prefs.getBoolean("js", true) && !isGitHubUrl(u)) {
@@ -1395,11 +1440,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (u == "about:blank") return
             val changed = u != tab.url
             tab.url = u
-            if (isRealPage(u)) tab.lastGood = u
+            if (isRealPage(u) && !isDownloadUrl(u)) tab.lastGood = u
             if (isHomeUrl(u) && tab.id == _activeTabId.value) showBars()
             val t = view?.title
             if (!t.isNullOrBlank() && !isHomeUrl(u)) tab.title = t
-            if (changed && isRealPage(u) && !tab.isIncognito && !isReload) {
+            if (changed && isRealPage(u) && !isDownloadUrl(u) && !tab.isIncognito && !isReload) {
                 recordHistory(tab.title.ifBlank { prettyUrl(u) }, u)
             }
             publishTabs()
