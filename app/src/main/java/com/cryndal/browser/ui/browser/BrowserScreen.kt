@@ -174,6 +174,7 @@ fun BrowserScreen(
     val bookmarks by viewModel.bookmarks.collectAsState()
     val history by viewModel.history.collectAsState()
     val activeDownloads by viewModel.activeDownloads.collectAsState()
+    val downloadLastError by viewModel.downloadLastError.collectAsState()
     val downloadHistory by viewModel.downloadHistory.collectAsState()
     val doneBanner by viewModel.doneBanner.collectAsState()
     val autofillPrompt by viewModel.autofillPrompt.collectAsState()
@@ -1599,6 +1600,7 @@ fun BrowserScreen(
         BrowserOverlay.DOWNLOADS -> DownloadsSheet(
             active = activeDownloads,
             records = downloadHistory,
+            lastError = downloadLastError,
             onTogglePauseActive = viewModel::togglePauseDownload,
             onCancelActive = viewModel::cancelDownload,
             onDeleteRecord = viewModel::removeDownloadRecord,

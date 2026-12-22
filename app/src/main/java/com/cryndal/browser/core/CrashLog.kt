@@ -94,6 +94,10 @@ object CrashLog {
         }
     }
 
+    fun recordMessage(context: Context, tag: String, message: String) {
+        record(context, tag, Thread.currentThread(), IllegalStateException(sanitize(message)))
+    }
+
     fun read(context: Context): String? {
         return try {
             val file = File(context.applicationContext.filesDir, FILE_NAME)

@@ -275,6 +275,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val sites: StateFlow<List<SavedSite>> = _sites.asStateFlow()
 
     val activeDownloads = Downloader.activeFlow
+    val downloadLastError = Downloader.lastError
     val downloadHistory: StateFlow<List<DownloadRecord>> = PrefsStore.records
 
     private val _doneBanner = MutableStateFlow<DoneBannerData?>(null)
@@ -6132,7 +6133,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun startDownloadChecked(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String) {
-        if (!hasNotificationPermission() || !hasStoragePermissionForLegacyDownload()) {
+        // Notificação é opcional: sem permissão o download começa igual,
+        // só sem aviso na barra. Só o armazenamento legado bloqueia.
+        if (!hasStoragePermissionForLegacyDownload()) {
             pendingDownloadFolder = folder
             _permissionEvents.tryEmit(PendingDownloadPerm(url, ua, cd, mime, length))
             return

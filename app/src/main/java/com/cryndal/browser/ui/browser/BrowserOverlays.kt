@@ -1857,6 +1857,7 @@ fun HistorySheet(
 fun DownloadsSheet(
     active: List<ActiveDownloadSnapshot>,
     records: List<DownloadRecord>,
+    lastError: String? = null,
     onTogglePauseActive: (String) -> Unit,
     onCancelActive: (String) -> Unit,
     onDeleteRecord: (DownloadRecord) -> Unit,
@@ -1937,6 +1938,34 @@ fun DownloadsSheet(
                         label = { Text(label, maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            if (!lastError.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Text(
+                            text = "Download não concluído",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onErrorContainer
+                        )
+                        Text(
+                            text = lastError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer
+                        )
+                        Text(
+                            text = "Detalhe em Configurações, Sobre, Diagnóstico.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer
+                        )
+                    }
                 }
             }
 

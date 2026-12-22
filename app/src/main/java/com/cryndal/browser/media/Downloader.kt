@@ -110,6 +110,18 @@ object Downloader {
     private val _activeFlow = MutableStateFlow<List<ActiveDownloadSnapshot>>(emptyList())
     val activeFlow: StateFlow<List<ActiveDownloadSnapshot>> = _activeFlow.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    fun clearLastError() {
+        _lastError.value = null
+    }
+
+    private fun reportError(context: Context, tag: String, message: String) {
+        _lastError.value = message
+        CrashLog.recordMessage(context, tag, message)
+    }
+
     private val _completedEvents = MutableSharedFlow<DownloadCompletedEvent>(extraBufferCapacity = 8)
     val completedEvents: SharedFlow<DownloadCompletedEvent> = _completedEvents.asSharedFlow()
 
@@ -475,6 +487,7 @@ object Downloader {
             created.total = if (len > 0) len else 0L
             created.selfUpdate = isAppUpdate(url, created.name)
             created.folder = folder.ifBlank { Environment.DIRECTORY_DOWNLOADS }
+            _lastError.value = null
             addTask(created)
             DownloadService.start(appCtx)
             Notify.start(appCtx, created)
@@ -492,12 +505,14 @@ object Downloader {
                     Notify.fail(appCtx, created.name, "Não foi possível concluir o download.")
                 } catch (_: Throwable) {
                 }
+                _lastError.value = "Não foi possível concluir o download. Tente de novo."
                 toast(appCtx, "Não foi possível concluir o download. Tente de novo.")
             }
             worker.start()
         } catch (e: Throwable) {
             CrashLog.record(appCtx, "download-inicio", e)
             task?.let { removeTask(it) }
+            _lastError.value = "Não foi possível iniciar o download. Tente de novo."
             toast(appCtx, "Não foi possível iniciar o download. Tente de novo.")
         }
     }
@@ -669,6 +684,7 @@ object Downloader {
         if (fail != null) {
             removeTask(task)
             try { temp.delete() } catch (_: Exception) {}
+            reportError(ctx, "download-falhou", fail)
             Notify.fail(ctx, task.name, fail)
             toast(ctx, fail)
             return
@@ -680,6 +696,7 @@ object Downloader {
             if (record == null) {
                 removeTask(task)
                 val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
+                reportError(ctx, "download-salvar", msg)
                 Notify.fail(ctx, task.name, msg)
                 toast(ctx, msg)
                 return
@@ -702,6 +719,7 @@ object Downloader {
             removeTask(task)
             try { temp.delete() } catch (_: Throwable) {}
             val msg = "Não foi possível salvar o arquivo baixado. Tente de novo."
+            _lastError.value = msg
             try { Notify.fail(ctx, task.name, msg) } catch (_: Throwable) {}
             toast(ctx, msg)
         }
