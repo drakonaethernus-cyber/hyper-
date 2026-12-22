@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
                 if (res.resultCode == PlayerActivity.RESULT_FALLBACK_WEB) {
                     val pageUrl = res.data?.getStringExtra("pageUrl")
                     viewModel.markInlinePlaybackFallback(pageUrl)
+                } else if (res.resultCode == PlayerActivity.RESULT_NEXT_EPISODE) {
+                    val next = res.data?.getStringExtra("pageUrl")
+                    if (!next.isNullOrBlank()) viewModel.go(next)
                 }
             }
 

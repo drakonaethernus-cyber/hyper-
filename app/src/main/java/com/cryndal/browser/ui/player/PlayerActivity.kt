@@ -234,6 +234,7 @@ class PlayerActivity : ComponentActivity() {
 
     companion object {
         const val RESULT_FALLBACK_WEB = 4201
+        const val RESULT_NEXT_EPISODE = 4202
         private const val QUALITY_AUTO = 0
         private const val QUALITY_HIGHEST = -1
         private const val DEFAULT_INITIAL_BITRATE_BPS = 12_000_000L
@@ -965,6 +966,31 @@ class PlayerActivity : ComponentActivity() {
             legacyVideoView?.stopPlayback()
         } catch (_: Exception) {
         }
+    }
+
+    private fun nextEpisodeUrl(): String? {
+        val src = pageUrl.ifEmpty { referer }
+        if (!src.startsWith("http")) return null
+        val patterns = listOf(
+            Regex("""(episodio[-_/]?)(\d+)""", RegexOption.IGNORE_CASE),
+            Regex("""(episode[-_/]?)(\d+)""", RegexOption.IGNORE_CASE),
+            Regex("""([-_/]ep[-_/]?)(\d+)""", RegexOption.IGNORE_CASE)
+        )
+        for (rx in patterns) {
+            val m = rx.find(src) ?: continue
+            val num = m.groupValues[2]
+            val next = (num.toIntOrNull() ?: continue) + 1
+            val padded = if (num.length > 1) next.toString().padStart(num.length, '0') else next.toString()
+            return src.replaceRange(m.range, m.groupValues[1] + padded)
+        }
+        return null
+    }
+
+    private fun openNextEpisode() {
+        val next = nextEpisodeUrl() ?: return
+        saveWatchPosition()
+        setResult(RESULT_NEXT_EPISODE, Intent().putExtra("pageUrl", next))
+        finish()
     }
 
     private fun openInBrowserFallback() {
@@ -1965,6 +1991,13 @@ class PlayerActivity : ComponentActivity() {
                                     leadingIcon = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
                                     onClick = { showMoreMenu = false; openExternalPlayer() }
                                 )
+                                if (nextEpisodeUrl() != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Próximo episódio") },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+                                        onClick = { showMoreMenu = false; openNextEpisode() }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Baixar vídeo") },
                                     leadingIcon = { Icon(painterResource(R.drawable.ic_download), contentDescription = null) },
