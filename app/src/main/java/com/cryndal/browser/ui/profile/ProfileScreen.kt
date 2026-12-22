@@ -207,7 +207,27 @@ fun ProfileScreen(
         if (uri != null) {
             pendingBackupUri = uri
             backupPass = ""
-            pendingPassphraseMode = "restore"
+            Thread {
+                val ok = try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        Backup.restore(context, input, Backup.INTERNAL_PASS)
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                activity?.runOnUiThread {
+                    if (ok) {
+                        pendingBackupUri = null
+                        credCount = Creds.count(context)
+                        onProfileUpdated()
+                        Toast.makeText(context, "Backup restaurado", Toast.LENGTH_LONG).show()
+                    } else {
+                        // Backup antigo, com frase secreta: só então pede.
+                        pendingPassphraseMode = "restore"
+                    }
+                }
+            }.start()
         }
     }
 
@@ -306,17 +326,11 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    val stored = prefs.getString("auto_backup_pass", "").orEmpty()
-                                    if (stored.length >= 6) {
-                                        pendingSavePass = stored
-                                        pendingSaveOptions = BackupOptions()
-                                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
-                                            .format(java.util.Date())
-                                        createBackupLauncher.launch("hyper-backup-$stamp.backup")
-                                    } else {
-                                        autoPassInput = ""
-                                        showAutoPassDialog = true
-                                    }
+                                    pendingSavePass = Backup.INTERNAL_PASS
+                                    pendingSaveOptions = BackupOptions()
+                                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
+                                        .format(java.util.Date())
+                                    createBackupLauncher.launch("hyper-backup-$stamp.backup")
                                 }
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                                 .testTag("profile_backup_now_item"),
@@ -365,10 +379,7 @@ fun ProfileScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     val next = when (autoPeriod) { 0 -> 7; 7 -> 30; else -> 0 }
-                                    if (next > 0 && prefs.getString("auto_backup_pass", "").isNullOrEmpty()) {
-                                        autoPassInput = ""
-                                        showAutoPassDialog = true
-                                    } else {
+                                    run {
                                         autoPeriod = next
                                         prefs.edit().putInt("auto_backup_period_days", next).apply()
                                         Toast.makeText(
@@ -526,43 +537,6 @@ fun ProfileScreen(
                 }
             }
         }
-    }
-
-    if (showAutoPassDialog) {
-        AlertDialog(
-            onDismissRequest = { showAutoPassDialog = false },
-            title = { Text("Senha do backup") },
-            text = {
-                Column {
-                    Text("Crie uma senha (mínimo 6 caracteres) uma única vez. Ela protege o arquivo que guarda suas senhas e é usada para restaurar. Guarde bem: sem ela não dá para recuperar.")
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = autoPassInput,
-                        onValueChange = { autoPassInput = it },
-                        label = { Text("Senha") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = autoPassInput.length >= 6,
-                    onClick = {
-                        prefs.edit()
-                            .putString("auto_backup_pass", autoPassInput)
-                            .putInt("auto_backup_period_days", 7)
-                            .apply()
-                        autoPeriod = 7
-                        showAutoPassDialog = false
-                        Toast.makeText(context, "Backup automático semanal ligado", Toast.LENGTH_SHORT).show()
-                    }
-                ) { Text("Salvar senha") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAutoPassDialog = false }) { Text("Cancelar") }
-            }
-        )
     }
 
     val mode = pendingPassphraseMode

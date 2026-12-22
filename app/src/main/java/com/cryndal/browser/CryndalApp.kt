@@ -31,8 +31,7 @@ class HyperApp : Application() {
             val prefs = PrefsStore.prefs(this)
             val periodDays = prefs.getInt("auto_backup_period_days", 0)
             if (periodDays <= 0) return
-            val pass = prefs.getString("auto_backup_pass", "").orEmpty()
-            if (pass.length < 6) return
+            val pass = Backup.INTERNAL_PASS
             val last = prefs.getLong("auto_backup_last_at", 0L)
             val now = System.currentTimeMillis()
             if (now - last < periodDays * 86_400_000L) return

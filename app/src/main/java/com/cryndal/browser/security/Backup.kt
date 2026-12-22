@@ -47,6 +47,10 @@ data class BackupOptions(
 }
 
 object Backup {
+    // Chave interna fixa: o usuário não cria nem digita frase secreta.
+    // O arquivo continua criptografado, mas quem tiver o arquivo e o app
+    // consegue restaurar — guarde o backup em lugar confiável (Drive).
+    const val INTERNAL_PASS = "hyper-backup-interno-v1-9f3k7"
     private const val MAX_AVATAR = 2L * 1024L * 1024L
     private const val MAX_WEBVIEW_BACKUP_BYTES = 12L * 1024L * 1024L
     private const val MAX_SAVED_PAGES_BYTES = 12L * 1024L * 1024L
