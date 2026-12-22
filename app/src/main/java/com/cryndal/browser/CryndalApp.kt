@@ -36,16 +36,39 @@ class HyperApp : Application() {
             val last = prefs.getLong("auto_backup_last_at", 0L)
             val now = System.currentTimeMillis()
             if (now - last < periodDays * 86_400_000L) return
-            val dir = java.io.File(getExternalFilesDir(null), "backups").apply { mkdirs() }
             val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
                 .format(java.util.Date(now))
-            val file = java.io.File(dir, "hyper-auto-$stamp.backup")
-            java.io.FileOutputStream(file).use { out -> Backup.save(this, out, pass) }
+            val name = "hyper-auto-$stamp.backup"
+            val treeUri = prefs.getString("auto_backup_tree_uri", "").orEmpty()
+            var saved = false
+            if (treeUri.isNotEmpty()) {
+                try {
+                    val tree = android.net.Uri.parse(treeUri)
+                    val docId = android.provider.DocumentsContract.getTreeDocumentId(tree)
+                    val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+                    val created = android.provider.DocumentsContract.createDocument(
+                        contentResolver, parent, "application/octet-stream", name
+                    )
+                    if (created != null) {
+                        contentResolver.openOutputStream(created)?.use { out ->
+                            Backup.save(this, out, pass)
+                        }
+                        saved = true
+                    }
+                } catch (_: Throwable) {
+                    saved = false
+                }
+            }
+            if (!saved) {
+                val dir = java.io.File(getExternalFilesDir(null), "backups").apply { mkdirs() }
+                val file = java.io.File(dir, name)
+                java.io.FileOutputStream(file).use { out -> Backup.save(this, out, pass) }
+                dir.listFiles { f -> f.name.startsWith("hyper-auto-") }
+                    ?.sortedByDescending { it.lastModified() }
+                    ?.drop(4)
+                    ?.forEach { it.delete() }
+            }
             prefs.edit().putLong("auto_backup_last_at", now).apply()
-            dir.listFiles { f -> f.name.startsWith("hyper-auto-") }
-                ?.sortedByDescending { it.lastModified() }
-                ?.drop(4)
-                ?.forEach { it.delete() }
         } catch (_: Throwable) {
         }
     }

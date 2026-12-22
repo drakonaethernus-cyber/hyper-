@@ -121,6 +121,29 @@ fun ProfileScreen(
     var autoPeriod by remember { mutableIntStateOf(prefs.getInt("auto_backup_period_days", 0)) }
     var showAutoPassDialog by remember { mutableStateOf(false) }
     var autoPassInput by remember { mutableStateOf("") }
+    var autoDestLabel by remember {
+        mutableStateOf(
+            if (prefs.getString("auto_backup_tree_uri", "").isNullOrEmpty()) "Neste aparelho"
+            else "Pasta escolhida (Drive ou local)"
+        )
+    }
+    val pickAutoFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            } catch (_: Throwable) {
+            }
+            prefs.edit().putString("auto_backup_tree_uri", uri.toString()).apply()
+            autoDestLabel = "Pasta escolhida (Drive ou local)"
+            Toast.makeText(context, "Destino do backup automático salvo", Toast.LENGTH_SHORT).show()
+        }
+    }
     var pendingBackupUri by remember { mutableStateOf<Uri?>(null) }
     var backupPass by remember { mutableStateOf("") }
 
@@ -468,6 +491,52 @@ fun ProfileScreen(
                                         30 -> "Mensal · toque para desligar"
                                         else -> "Desligado · toque para ligar semanal"
                                     },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 70.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { pickAutoFolderLauncher.launch(null) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("profile_auto_backup_dest_item"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_cloud_upload),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Destino do backup automático",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "$autoDestLabel · toque e escolha uma pasta do Drive",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
