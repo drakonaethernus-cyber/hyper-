@@ -1439,6 +1439,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 injectPlayer(view)
                 injectDark(view)
                 injectTranslate(view)
+                scanNextEpisode(view, u)
+                view.postDelayed({ scanNextEpisode(view, u) }, 2500)
                 if (!tab.isIncognito && !isGitHubUrl(u)) maybePreloadNext(view, u)
                 if (prefs.getBoolean("js", true)) {
                 }
@@ -5973,7 +5975,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val cur = m.groupValues[1].toIntOrNull() ?: return
         val js = """(function(){var cur=$cur;var as=document.querySelectorAll('a[href]');
           for(var i=0;i<as.length;i++){var h=as[i].href;var mm=h.match(/episodio[-_/]?(\d+)/i);
-          if(mm && parseInt(mm[1],10)===cur+1) return h;} return '';})()"""
+          var tx=(as[i].textContent||'');var mt=tx.match(/episodio\s*(\d+)/i);if((mm && parseInt(mm[1],10)===cur+1)||(mt && parseInt(mt[1],10)===cur+1 && /episodio/i.test(h))) return h;} return '';})()"""
         try {
             view.evaluateJavascript(js) { raw ->
                 val href = raw?.trim()?.removeSurrounding("\"")?.replace("\\/", "/").orEmpty()
