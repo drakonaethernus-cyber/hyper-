@@ -117,6 +117,7 @@ import com.cryndal.browser.media.Pot
 import com.cryndal.browser.media.Tube
 import com.cryndal.browser.media.TubeInstaller
 import com.cryndal.browser.media.Updater
+import com.cryndal.browser.media.VideoHunter
 import com.cryndal.browser.security.Autofill
 import com.cryndal.browser.security.Creds
 import com.cryndal.browser.ui.theme.ThemeMode
@@ -1883,6 +1884,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (isGitHubUrl(view.url)) return
         if (!prefs.getBoolean("js", true) || !prefs.getBoolean("video_player", true)) return
         val js = readAsset("player.js") ?: return
+        view.evaluateJavascript(VideoHunter.HOOK_JS, null)
         view.evaluateJavascript("window.__bbPlayerDisabled=0;$js", null)
     }
 
@@ -5524,30 +5526,125 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _toastEvents.tryEmit(Lang.t("এই পেজের ভিডিও ব্রাউজারেই চলবে"))
             return
         }
+        val pageUrl = wv.url?.takeIf { isRealPage(it) } ?: activeHolder()?.url.orEmpty()
+        _toastEvents.tryEmit("Procurando vídeo nas camadas da página…")
+        wv.evaluateJavascript(VideoHunter.HOOK_JS + VideoHunter.AUTOPLAY_JS, null)
         wv.evaluateJavascript(MediaFinder.JS) { value ->
             val seen = LinkedHashSet<String>()
             val vids = mutableListOf<MediaCandidate>()
+            for (f in VideoHunter.candidates(pageUrl)) {
+                if (seen.add(f.url)) vids.add(MediaCandidate(f.url, f.kind, prettyUrl(f.url), "", source = f.source))
+            }
             for (u in sniffedList(wv)) {
-                val k = MediaFinder.classifyUrl(u) ?: "video"
-                if ((k == "video" || k == "stream") && seen.add(u)) {
+                val k = MediaFinder.classifyUrl(u) ?: continue
+                if ((k == "video" || k == "stream") && !VideoHunter.isRejected(u) && seen.add(u)) {
+                    VideoHunter.record(u, "rede", pageUrl)
                     vids.add(MediaCandidate(u, k, prettyUrl(u), ""))
                 }
             }
             for (m in MediaFinder.parse(value)) {
-                if ((m.kind == "video" || m.kind == "stream") && seen.add(m.url)) {
+                if ((m.kind == "video" || m.kind == "stream") && !VideoHunter.isRejected(m.url) && seen.add(m.url)) {
+                    VideoHunter.record(m.url, "dom", pageUrl)
                     vids.add(m)
                 }
             }
-            vids.sortWith(
-                compareByDescending<MediaCandidate> { if (it.kind == "stream") 1 else 0 }
-                    .thenByDescending { if (it.kind == "stream") streamMasterScore(it.url) else mediaQualityRank(it.url) }
-            )
-            if (vids.isEmpty()) {
-                _toastEvents.tryEmit(Lang.t("এই পেজে ভিডিও পাওয়া যায়নি"))
-            } else if (vids.size == 1) {
-                openPlayer(vids[0].url, null)
-            } else {
-                _videoPlayerPicker.value = vids
+            val ranked = vids.sortedByDescending {
+                VideoHunter.score(it.url, it.kind, it.source.ifBlank { "dom" })
+            }
+            val best = ranked.firstOrNull()
+            val second = ranked.getOrNull(1)
+            when {
+                best == null -> resolveVideoHidden(pageUrl)
+                best.kind == "stream" || second == null ||
+                    VideoHunter.score(best.url, best.kind, best.source) >=
+                    VideoHunter.score(second.url, second.kind, second.source) + 80 ->
+                    openPlayer(best.url, null)
+                else -> _videoPlayerPicker.value = ranked
+            }
+        }
+    }
+
+    /**
+     * Resolvedor escondido: WebView fora da tela com a mesma sessão,
+     * seguindo servidor/iframe e tocando o player sem play manual.
+     * Intercepta a rede e entrega o manifesto/vídeo ao player próprio.
+     * DRM forte não é contornado: fica na página.
+     */
+    private var hunterJob: Job? = null
+    private fun resolveVideoHidden(pageUrl: String) {
+        if (!isRealPage(pageUrl) || hunterJob?.isActive == true) return
+        VideoHunter.noteLayer(pageUrl, "resolvedor escondido iniciado")
+        hunterJob = viewModelScope.launch(Dispatchers.Main) {
+            var hidden: WebView? = null
+            try {
+                val active = activeWebView()
+                hidden = WebView(appCtx).apply {
+                    applyWebSettings(this, pageUrl)
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    active?.settings?.userAgentString?.let { settings.userAgentString = it }
+                    addJavascriptInterface(PlayerBridge(this), "BBPlayer")
+                    webChromeClient = object : WebChromeClient() {}
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): WebResourceResponse? {
+                            val u = request?.url?.toString().orEmpty()
+                            if (u.startsWith("http")) {
+                                noteMedia(view, u, request?.requestHeaders)
+                                VideoHunter.record(u, "rede", pageUrl)
+                            }
+                            return null
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            VideoHunter.noteLayer(pageUrl, "camada carregada")
+                            view?.evaluateJavascript(
+                                VideoHunter.HOOK_JS + VideoHunter.AUTOPLAY_JS,
+                                null
+                            )
+                        }
+                    }
+                }
+                hidden.loadUrl(pageUrl)
+                val deadline = System.currentTimeMillis() + 20_000L
+                var found: VideoHunter.Found? = null
+                while (System.currentTimeMillis() < deadline) {
+                    delay(700L)
+                    hidden.evaluateJavascript(
+                        VideoHunter.HOOK_JS + VideoHunter.AUTOPLAY_JS,
+                        null
+                    )
+                    found = VideoHunter.candidates(pageUrl).firstOrNull {
+                        it.kind == "stream" || it.score >= 380
+                    }
+                    if (found != null) break
+                }
+                val best = found ?: VideoHunter.candidates(pageUrl).firstOrNull()
+                if (best != null) {
+                    VideoHunter.noteLayer(pageUrl, "resolvido por ${best.source}")
+                    openPlayer(best.url, null)
+                } else {
+                    val diag = VideoHunter.diagnostic(pageUrl)
+                    CrashLog.recordMessage(appCtx, "cacador-video", diag)
+                    _toastEvents.tryEmit(
+                        if (VideoHunter.drmDetected) {
+                            "Vídeo protegido: reproduz só na página"
+                        } else {
+                            "Vídeo não encontrado nas camadas da página"
+                        }
+                    )
+                }
+            } catch (e: Throwable) {
+                CrashLog.record(appCtx, "cacador-video", e)
+                _toastEvents.tryEmit("Vídeo não encontrado nas camadas da página")
+            } finally {
+                try {
+                    hidden?.stopLoading()
+                    hidden?.destroy()
+                } catch (_: Throwable) {
+                }
             }
         }
     }
@@ -6346,7 +6443,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val u = url.substringBefore('#')
         val low = u.lowercase(Locale.US)
         val path = low.substringBefore('?')
-        if (path.endsWith(".ts") || path.endsWith(".m4s") || path.endsWith(".cmfv") || path.endsWith(".cmfa")) return
+        if (path.endsWith(".ts") || path.endsWith(".m4s") || path.endsWith(".cmfv") || path.endsWith(".cmfa")) {
+            VideoHunter.noteLayer(view.url.orEmpty(), "segmento visto, manifesto procurado")
+            return
+        }
         if ("googlevideo.com/videoplayback" in low && ("&range=" in low || "?range=" in low)) return
         val kind = MediaFinder.classifyUrl(u)
         val isPlayableMedia = kind == "video" || kind == "stream" || kind == "audio"
@@ -6365,6 +6465,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        VideoHunter.record(u, "rede", view.url.orEmpty())
         synchronized(sniffed) {
             val map = sniffed.getOrPut(view) { LinkedHashMap() }
             map.remove(u)
@@ -6667,6 +6768,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private inner class PlayerBridge(private val page: WebView) {
+        @JavascriptInterface
+        fun report(url: String?, source: String?, pageUrl: String?) {
+            val src = source.orEmpty()
+            val pageRef = pageUrl?.takeIf { it.startsWith("http") } ?: page.url.orEmpty()
+            if (src.startsWith("mediasource:") || src.startsWith("blob:")) {
+                VideoHunter.noteLayer(pageRef, "$src sem endereço direto")
+                return
+            }
+            val found = VideoHunter.record(url, src.ifBlank { "dom" }, pageRef) ?: return
+            noteMedia(page, found.url, mapOf(
+                "Referer" to pageRef,
+                "Origin" to (originKeyOf(pageRef) ?: ""),
+                "User-Agent" to (page.settings.userAgentString ?: uaMobile)
+            ))
+        }
+
+        @JavascriptInterface
+        fun drm(pageUrl: String?) {
+            VideoHunter.noteDrm(pageUrl ?: page.url.orEmpty())
+        }
+
         @JavascriptInterface
         fun open(url: String?, title: String?): Boolean {
             if (!prefs.getBoolean("video_player", true)) return false
