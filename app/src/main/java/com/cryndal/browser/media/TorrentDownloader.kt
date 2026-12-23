@@ -10,6 +10,7 @@ import com.cryndal.browser.core.PrefsStore
 import org.libtorrent4j.AlertListener
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.TorrentHandle
+import org.libtorrent4j.TorrentInfo
 import org.libtorrent4j.alerts.AddTorrentAlert
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
@@ -95,9 +96,8 @@ object TorrentDownloader {
                 override fun alert(alert: Alert<*>) {
                     if (alert.type() == AlertType.ADD_TORRENT) {
                         val h = (alert as AddTorrentAlert).handle()
-                        // So assume o torrent desta tarefa: mesmo diretorio.
                         try {
-                            if (h.status().savePath() == saveDir.absolutePath) {
+                            if (handle == null) {
                                 handle = h
                                 synchronized(handles) { handles[task.id] = h }
                                 h.resume()
@@ -109,7 +109,11 @@ object TorrentDownloader {
             }
             sm.addListener(listener)
             try {
-                sm.download(magnet, saveDir)
+                // Magnet nao traz os dados do torrent: primeiro busca os
+                // metadados nas fontes, depois baixa o conteudo.
+                val data = sm.fetchMagnet(magnet, 60, saveDir)
+                    ?: throw IllegalStateException("sem metadados do torrent")
+                sm.download(TorrentInfo(data), saveDir)
                 var lastTick = 0L
                 while (!task.stop) {
                     val h = handle
