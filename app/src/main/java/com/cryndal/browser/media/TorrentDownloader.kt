@@ -59,6 +59,10 @@ object TorrentDownloader {
         settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
+        // So TCP com as fontes: uTP (UDP) e o caminho que crasha
+        // logo depois de receber a lista de peers neste aparelho.
+        settings.setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), false)
+        settings.setBoolean(settings_pack.bool_types.enable_incoming_utp.swigValue(), false)
         // Disco POSIX em vez de mmap: a documentacao da biblioteca
         // indica isso para aparelhos Android onde o mmap crasha.
         params.setPosixDiskIO()
