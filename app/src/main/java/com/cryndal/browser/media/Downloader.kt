@@ -33,12 +33,14 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.util.Collections
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 data class ActiveDownloadSnapshot(
     val id: String,
@@ -775,6 +777,186 @@ object Downloader {
         }
     }
 
+
+    private fun openDownloadConnection(
+        url: String,
+        ua: String?,
+        referer: String?,
+        range: String?
+    ): HttpURLConnection {
+        return (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 20000
+            readTimeout = 30000
+            setRequestProperty(
+                "User-Agent",
+                if (ua.isNullOrEmpty()) "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/122 Mobile Safari/537.36" else ua
+            )
+            val cookie = try { CookieManager.getInstance().getCookie(url) } catch (_: Exception) { null }
+            if (!cookie.isNullOrEmpty()) setRequestProperty("Cookie", cookie)
+            if (!referer.isNullOrEmpty()) setRequestProperty("Referer", referer)
+            setRequestProperty("Accept", "*/*")
+            setRequestProperty("Accept-Encoding", "identity")
+            if (!range.isNullOrEmpty()) setRequestProperty("Range", range)
+        }
+    }
+
+    /**
+     * Download em varias conexoes: cada thread baixa um pedaco do arquivo
+     * (Range) e grava na posicao certa do temporario. Servidor que limita
+     * velocidade por conexao deixa de ser o gargalo.
+     * Retorna (tratado, erro): tratado=false pede o caminho de 1 conexao.
+     */
+    private fun trySegmentedDownload(
+        ctx: Context,
+        url: String,
+        ua: String?,
+        task: Task,
+        referer: String?,
+        temp: File
+    ): Pair<Boolean, String?> {
+        // Sonda: servidor aceita Range e informa o tamanho total?
+        var total = task.total
+        try {
+            val probe = openDownloadConnection(url, ua, referer, "bytes=0-0")
+            try {
+                if (probe.responseCode != 206) return false to null
+                val rangeTotal = probe.getHeaderField("Content-Range")
+                    ?.substringAfter('/', "")?.trim()?.toLongOrNull()
+                if (rangeTotal != null && rangeTotal > 0L) total = rangeTotal
+                try { probe.inputStream.readBytes() } catch (_: Exception) {}
+            } finally {
+                try { probe.disconnect() } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+            return false to null
+        }
+        if (total < 8L * 1024 * 1024) return false to null
+        task.total = total
+
+        val segments = when {
+            total >= 64L * 1024 * 1024 -> 8
+            total >= 16L * 1024 * 1024 -> 6
+            else -> 4
+        }
+        val segSize = (total + segments - 1) / segments
+        val downloaded = AtomicLong(0L)
+        val segDone = LongArray(segments)
+        val segError = arrayOfNulls<String>(segments)
+        val connections = Collections.synchronizedList(mutableListOf<HttpURLConnection>())
+
+        try {
+            RandomAccessFile(temp, "rw").use { it.setLength(total) }
+        } catch (_: Exception) {
+            return false to null
+        }
+
+        task.phase = Lang.t("চলছে")
+        Notify.tick(ctx, task)
+        publishSnapshots()
+
+        val threads = (0 until segments).map { index ->
+            val start = index * segSize
+            val end = minOf(total - 1, start + segSize - 1)
+            Thread {
+                var attempts = 0
+                while (!task.stop && segDone[index] < end - start + 1) {
+                    while (task.paused && !task.stop) {
+                        try { Thread.sleep(250) } catch (_: Exception) {}
+                    }
+                    if (task.stop) break
+                    var cn: HttpURLConnection? = null
+                    try {
+                        val from = start + segDone[index]
+                        cn = openDownloadConnection(url, ua, referer, "bytes=$from-$end")
+                        connections.add(cn)
+                        val code = cn.responseCode
+                        if (code != 206) {
+                            segError[index] = "servidor recusou download em partes ($code)"
+                            break
+                        }
+                        RandomAccessFile(temp, "rw").use { raf ->
+                            raf.seek(from)
+                            cn.inputStream.use { input ->
+                                val buf = ByteArray(131072)
+                                while (!task.stop && !task.paused) {
+                                    val remaining = end - start + 1 - segDone[index]
+                                    if (remaining <= 0L) break
+                                    val n = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                                    if (n <= 0) break
+                                    raf.write(buf, 0, n)
+                                    segDone[index] += n
+                                    downloaded.addAndGet(n.toLong())
+                                }
+                            }
+                        }
+                        if (segDone[index] < end - start + 1 && !task.stop && !task.paused) {
+                            attempts++
+                            if (attempts > 4) {
+                                segError[index] = "parte ${index + 1} incompleta"
+                                break
+                            }
+                            try { Thread.sleep(800) } catch (_: Exception) {}
+                        }
+                    } catch (e: Exception) {
+                        if (task.stop) break
+                        attempts++
+                        if (attempts > 4) {
+                            segError[index] = e.message ?: "falha de rede"
+                            break
+                        }
+                        try { Thread.sleep(800) } catch (_: Exception) {}
+                    } finally {
+                        if (cn != null) {
+                            connections.remove(cn)
+                            try { cn.disconnect() } catch (_: Exception) {}
+                        }
+                    }
+                }
+            }.apply {
+                name = "hyper-download-parte-${index + 1}"
+                isDaemon = true
+            }
+        }
+        threads.forEach { it.start() }
+
+        var lastTime = System.currentTimeMillis()
+        var lastBytes = 0L
+        while (threads.any { it.isAlive }) {
+            if (task.stop) {
+                synchronized(connections) {
+                    connections.forEach { try { it.disconnect() } catch (_: Exception) {} }
+                }
+            }
+            task.done = downloaded.get()
+            val now = System.currentTimeMillis()
+            if (now - lastTime >= 350) {
+                task.speed = if (task.paused) 0L else
+                    (task.done - lastBytes) * 1000L / (now - lastTime).coerceAtLeast(1)
+                lastBytes = task.done
+                lastTime = now
+                Notify.tick(ctx, task)
+                publishSnapshots()
+            }
+            try { Thread.sleep(200) } catch (_: Exception) {}
+        }
+        threads.forEach { try { it.join(1000) } catch (_: Exception) {} }
+        task.done = downloaded.get()
+        task.speed = 0L
+
+        if (task.stop) return true to null
+        val firstError = segError.firstOrNull { it != null }
+        if (task.done >= total) return true to null
+        // Nenhum progresso: deixa o caminho de 1 conexao tentar.
+        if (task.done == 0L) {
+            try { temp.delete() } catch (_: Exception) {}
+            return false to null
+        }
+        return true to ("Download incompleto: chegou " + sizeText(task.done) +
+            " de " + sizeText(total) + ". Tente baixar de novo." +
+            if (firstError != null) " ($firstError)" else "")
+    }
+
     private fun runDownload(
         ctx: Context,
         url: String,
@@ -794,7 +976,12 @@ object Downloader {
 
         try {
             if (temp.exists()) temp.delete()
-            while (!task.stop) {
+            val (segmentedHandled, segmentedError) =
+                trySegmentedDownload(ctx, url, ua, task, referer, temp)
+            if (segmentedHandled) {
+                if (segmentedError != null) fail = segmentedError
+            }
+            while (!segmentedHandled && !task.stop) {
                 while (task.paused && !task.stop) {
                     try { Thread.sleep(250) } catch (_: Exception) {}
                 }
@@ -852,7 +1039,7 @@ object Downloader {
 
                         FileOutputStream(temp, appendMode).use { o ->
                             cn.inputStream.use { input ->
-                                val buf = ByteArray(32768)
+                                val buf = ByteArray(131072)
                                 var lastTime = System.currentTimeMillis()
                                 var lastBytes = task.done
                                 task.phase = Lang.t("চলছে")
