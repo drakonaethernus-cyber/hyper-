@@ -7,13 +7,13 @@ import android.os.Looper
 import android.widget.Toast
 import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.PrefsStore
-import org.libtorrent4j.AlertListener
-import org.libtorrent4j.SessionManager
-import org.libtorrent4j.TorrentHandle
-import org.libtorrent4j.TorrentInfo
-import org.libtorrent4j.alerts.AddTorrentAlert
-import org.libtorrent4j.alerts.Alert
-import org.libtorrent4j.alerts.AlertType
+import com.frostwire.jlibtorrent.AlertListener
+import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.TorrentHandle
+import com.frostwire.jlibtorrent.TorrentInfo
+import com.frostwire.jlibtorrent.alerts.AddTorrentAlert
+import com.frostwire.jlibtorrent.alerts.Alert
+import com.frostwire.jlibtorrent.alerts.AlertType
 import java.io.File
 import java.net.URLDecoder
 
