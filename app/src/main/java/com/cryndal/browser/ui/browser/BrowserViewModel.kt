@@ -354,6 +354,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val downloadPicker: StateFlow<DownloadPickerData?> = _downloadPicker.asStateFlow()
     private val _downloadConfirm = MutableStateFlow<DownloadConfirmData?>(null)
     val downloadConfirm: StateFlow<DownloadConfirmData?> = _downloadConfirm.asStateFlow()
+    private val _pendingTorrent = MutableStateFlow<String?>(null)
+    val pendingTorrent: StateFlow<String?> = _pendingTorrent.asStateFlow()
 
     private val _translateSheet = MutableStateFlow(false)
     val translateSheet: StateFlow<Boolean> = _translateSheet.asStateFlow()
@@ -1202,7 +1204,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return true
             }
             if (TorrentDownloader.isMagnet(u)) {
-                TorrentDownloader.start(appCtx, u)
+                _pendingTorrent.value = u
                 return true
             }
             if (u.startsWith("hyper://search")) {
@@ -2634,7 +2636,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (TorrentDownloader.isMagnet(input)) {
             _isUrlFocused.value = false
             _suggestions.value = emptyList()
-            TorrentDownloader.start(appCtx, input)
+            _pendingTorrent.value = input
             return
         }
         val url = toUrlOrSearch(input)
@@ -6709,7 +6711,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startTorrent(magnet: String) {
+        _pendingTorrent.value = magnet
+    }
+
+    fun confirmTorrent() {
+        val magnet = _pendingTorrent.value ?: return
+        _pendingTorrent.value = null
         TorrentDownloader.start(appCtx, magnet)
+    }
+
+    fun dismissTorrent() {
+        _pendingTorrent.value = null
     }
 
     fun togglePauseDownload(id: String) {

@@ -82,6 +82,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -191,6 +192,7 @@ fun BrowserScreen(
     val tubeInstallPhase by viewModel.tubeInstallPhase.collectAsState()
     val downloadPicker by viewModel.downloadPicker.collectAsState()
     val downloadConfirm by viewModel.downloadConfirm.collectAsState()
+    val pendingTorrent by viewModel.pendingTorrent.collectAsState()
     val translateSheet by viewModel.translateSheet.collectAsState()
     val langPickerSheet by viewModel.langPickerSheet.collectAsState()
     val siteEditor by viewModel.siteEditor.collectAsState()
@@ -1832,6 +1834,31 @@ fun BrowserScreen(
             data = confirm,
             onConfirm = viewModel::confirmDownload,
             onDismiss = viewModel::dismissDownloadConfirm
+        )
+    }
+
+    pendingTorrent?.let {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissTorrent,
+            title = { Text("Baixar torrent?") },
+            text = {
+                val name = try {
+                    android.net.Uri.parse(pendingTorrent).getQueryParameter("dn")
+                        ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                } catch (_: Exception) { null }
+                Text(
+                    (if (!name.isNullOrBlank()) name + "\n\n" else "") +
+                        "Tamanho e arquivos só aparecem depois de achar as fontes.\n" +
+                        "Enquanto baixa, ele também envia pedaços pra outros; ao terminar, para de enviar.\n" +
+                        "Vai pra tua pasta de downloads."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmTorrent) { Text("Baixar") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissTorrent) { Text("Cancelar") }
+            }
         )
     }
 

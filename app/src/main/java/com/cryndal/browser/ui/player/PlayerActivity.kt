@@ -1344,6 +1344,7 @@ class PlayerActivity : ComponentActivity() {
         var showAudioDialog by remember { mutableStateOf(false) }
         var showSubtitleDialog by remember { mutableStateOf(false) }
         var showQualityDialog by remember { mutableStateOf(false) }
+        var showDownloadConfirm by remember { mutableStateOf(false) }
         var showSpeedDialog by remember { mutableStateOf(false) }
         var showDecoderDialog by remember { mutableStateOf(false) }
         var showRotationDialog by remember { mutableStateOf(false) }
@@ -2083,7 +2084,7 @@ class PlayerActivity : ComponentActivity() {
                                 DropdownMenuItem(
                                     text = { Text("Baixar vídeo") },
                                     leadingIcon = { Icon(painterResource(R.drawable.ic_download), contentDescription = null) },
-                                    onClick = { showMoreMenu = false; downloadVideo() }
+                                    onClick = { showMoreMenu = false; showDownloadConfirm = true }
                                 )
                                 if (pageUrl.startsWith("http")) {
                                     DropdownMenuItem(
@@ -2358,6 +2359,20 @@ class PlayerActivity : ComponentActivity() {
         }
 
         // Video Quality / Resolution Dialog
+        if (showDownloadConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDownloadConfirm = false },
+                title = { Text("Baixar vídeo?") },
+                text = { Text("Quer baixar este vídeo agora? Ele entra na lista de Downloads.") },
+                confirmButton = {
+                    TextButton(onClick = { showDownloadConfirm = false; downloadVideo() }) { Text("Baixar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDownloadConfirm = false }) { Text("Cancelar") }
+                }
+            )
+        }
+
         if (showQualityDialog) {
             AlertDialog(
                 onDismissRequest = { showQualityDialog = false },
