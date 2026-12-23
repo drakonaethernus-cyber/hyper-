@@ -115,6 +115,7 @@ import com.cryndal.browser.media.MediaCandidate
 import com.cryndal.browser.media.MediaFinder
 import com.cryndal.browser.media.Notify
 import com.cryndal.browser.media.Pot
+import com.cryndal.browser.media.TorrentDownloader
 import com.cryndal.browser.media.Tube
 import com.cryndal.browser.media.TubeInstaller
 import com.cryndal.browser.media.Updater
@@ -1198,6 +1199,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (u.startsWith("hyper://reload")) {
                 val target = tab.lastErrorUrl ?: tab.lastGood
                 target?.let { view?.loadUrl(it) } ?: view?.loadUrl(homeUrl())
+                return true
+            }
+            if (TorrentDownloader.isMagnet(u)) {
+                TorrentDownloader.start(appCtx, u)
                 return true
             }
             if (u.startsWith("hyper://search")) {
@@ -2626,6 +2631,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun go(rawInput: String) {
         val input = rawInput.trim()
         if (input.isEmpty()) return
+        if (TorrentDownloader.isMagnet(input)) {
+            _isUrlFocused.value = false
+            _suggestions.value = emptyList()
+            TorrentDownloader.start(appCtx, input)
+            return
+        }
         val url = toUrlOrSearch(input)
         val active = activeHolder()
         if (active != null && !active.isIncognito && isRealPage(url) &&
@@ -6695,6 +6706,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             CrashLog.record(appCtx, "download-confirmar", e)
             _toastEvents.tryEmit("Não foi possível iniciar o download. Tente de novo.")
         }
+    }
+
+    fun startTorrent(magnet: String) {
+        TorrentDownloader.start(appCtx, magnet)
     }
 
     fun togglePauseDownload(id: String) {

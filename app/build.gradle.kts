@@ -100,8 +100,8 @@ android {
         applicationId = "com.hyper.browser"
         minSdk = 21
         targetSdk = 36
-        versionCode = 160810
-        versionName = "2.1.3"
+        versionCode = 160811
+        versionName = "2.2.0"
         resourceConfigurations += listOf("en", "bn", "pt")
     }
 
@@ -187,6 +187,9 @@ dependencies {
     implementation(libs.androidx.media3.datasource)
     implementation(libs.androidx.biometric)
     implementation(libs.zxing.core)
+    // Motor torrent (libtorrent) para link magnetico, estilo UC/ADM.
+    implementation("org.libtorrent4j:libtorrent4j:2.1.0-38")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-38")
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -1615,6 +1615,7 @@ fun BrowserScreen(
                 viewModel.openPlayer(uri, name)
             },
             onClearRecords = { PrefsStore.clearDownloads(context) },
+            onAddMagnet = viewModel::startTorrent,
             onDismiss = { viewModel.setOverlay(BrowserOverlay.NONE) }
         )
 
