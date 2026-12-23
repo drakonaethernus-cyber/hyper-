@@ -9,6 +9,7 @@ import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.PrefsStore
 import com.frostwire.jlibtorrent.AlertListener
 import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.SessionParams
 import com.frostwire.jlibtorrent.SettingsPack
 import com.frostwire.jlibtorrent.swig.settings_pack
 import com.frostwire.jlibtorrent.TorrentHandle
@@ -48,18 +49,17 @@ object TorrentDownloader {
     private fun ensureSession(): SessionManager {
         session?.let { return it }
         val created = SessionManager()
-        created.start()
-        // Sessao configurada como os apps de torrent fazem: escuta so
-        // IPv4 numa porta fixa (sem descobrir interfaces, que o Android
-        // barra), DHT ligado, UPnP/NAT-PMP/LSD desligados.
-        val settings = SettingsPack()
+        // Configurar ANTES de ligar: depois de ligada, desligar o DHT
+        // nao pega e ele continua resolvendo nomes e crashando.
+        val params = SessionParams()
+        val settings = params.settings
         settings.listenInterfaces("0.0.0.0:6881")
-        settings.setEnableDht(false) // DHT crasha na busca de nomes neste Android; tracker basta
+        settings.setEnableDht(false)
         settings.connectionsLimit(200)
         settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
-        created.applySettings(settings)
+        created.start(params)
         session = created
         return created
     }
