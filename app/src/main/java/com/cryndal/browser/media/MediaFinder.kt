@@ -32,7 +32,9 @@ data class MediaCandidate(
     val domIndex: Int = -1,
     val pageTop: Int = -1,
     val source: String = "",
-    val context: String = ""
+    val context: String = "",
+    val durationSec: Int = 0,
+    val mainScore: Int = 0
 )
 
 data class ComicPhotoInfo(
@@ -132,7 +134,8 @@ object MediaFinder {
         dw: Number(meta.dw) || 0, dh: Number(meta.dh) || 0,
         di: (meta.di == null ? -1 : Number(meta.di)),
         top: (meta.top == null ? -1 : Number(meta.top)),
-        src: String(meta.src || ''), ctx: String(meta.ctx || '').slice(0, 160)});
+        src: String(meta.src || ''), ctx: String(meta.ctx || '').slice(0, 160),
+        dur: Number(meta.dur) || 0, main: Number(meta.main) || 0});
     }
     function collectAll(root, acc){
       try {
@@ -153,21 +156,61 @@ object MediaFinder {
         if (tag === 'video' || tag === 'audio') {
           var kind = tag === 'audio' ? 'audio' : 'video';
           var label = el.getAttribute('title') || el.getAttribute('aria-label') || '';
+          var mediaRect = null;
+          try { mediaRect = el.getBoundingClientRect(); } catch (e) {}
+          var mediaCtx = '';
+          try {
+            var mediaPar = el.parentElement;
+            mediaCtx = [el.id || '', el.className || '',
+              mediaPar ? (mediaPar.id || '') : '', mediaPar ? (mediaPar.className || '') : ''].join(' ');
+          } catch (e) {}
+          var mediaDur = 0;
+          try { if (isFinite(el.duration)) mediaDur = Math.round(el.duration); } catch (e) {}
+          var mainScore = 0;
+          if (tag === 'video') {
+            var vw = mediaRect ? mediaRect.width : 0;
+            var vh = mediaRect ? mediaRect.height : 0;
+            var viewportArea = Math.max(1, (window.innerWidth || 1) * (window.innerHeight || 1));
+            mainScore += Math.min(520, Math.round((vw * vh / viewportArea) * 700));
+            if (vw >= (window.innerWidth || 0) * 0.65) mainScore += 110;
+            if (mediaDur >= 600) mainScore += 260;
+            else if (mediaDur >= 120) mainScore += 190;
+            else if (mediaDur >= 60) mainScore += 110;
+            else if (mediaDur > 0 && mediaDur < 30) mainScore -= 190;
+            try {
+              if (!el.paused && !el.ended) mainScore += 190;
+              if (el.currentTime > 1) mainScore += 80;
+              if (el.controls) mainScore += 80;
+              if (el.muted && el.loop) mainScore -= 170;
+              if (el.autoplay && el.muted) mainScore -= 100;
+            } catch (e) {}
+            if (/(main|player|watch|video-player|primary)/i.test(mediaCtx)) mainScore += 80;
+            if (/(preview|related|recommend|thumb|hover|card|teaser|trailer)/i.test(mediaCtx)) mainScore -= 240;
+            if (mediaRect && mediaRect.top >= -80 && mediaRect.top < (window.innerHeight || 0)) mainScore += 40;
+          }
+          var mediaMeta = {
+            w: el.videoWidth || 0, h: el.videoHeight || 0,
+            dw: mediaRect ? Math.round(mediaRect.width) : 0,
+            dh: mediaRect ? Math.round(mediaRect.height) : 0,
+            di: i,
+            top: mediaRect ? Math.round(mediaRect.top + (window.scrollY || 0)) : -1,
+            src: tag, ctx: mediaCtx, dur: mediaDur, main: mainScore
+          };
           var attrs = ['currentSrc','src'];
           for (var a = 0; a < attrs.length; a++) {
-            try { if (el[attrs[a]]) add(el[attrs[a]], kind, label, 0, baseUri); } catch (e) {}
+            try { if (el[attrs[a]]) add(el[attrs[a]], kind, label, 0, baseUri, mediaMeta); } catch (e) {}
           }
           var dAttrs = ['data-src','data-video-src','data-audio-src','data-mp4','data-hls','data-url'];
           for (var a = 0; a < dAttrs.length; a++) {
             var v = el.getAttribute(dAttrs[a]);
-            if (v) add(v, kind, label, 0, baseUri);
+            if (v) add(v, kind, label, 0, baseUri, mediaMeta);
           }
           var sources = el.querySelectorAll ? el.querySelectorAll('source') : [];
           for (var j = 0; j < sources.length; j++) {
             var sUrl = sources[j].src || sources[j].getAttribute('src') || sources[j].getAttribute('data-src');
             if (sUrl) {
               var sk = kindFromUrl(sUrl) || kind;
-              add(sUrl, sk === 'stream' ? 'stream' : kind, label, 0, baseUri);
+              add(sUrl, sk === 'stream' ? 'stream' : kind, label, 0, baseUri, mediaMeta);
             }
           }
           if (tag === 'video') {
@@ -221,7 +264,7 @@ object MediaFinder {
             var k = kindFromUrl(href);
             if (k) {
               var txt = (el.textContent || '').trim();
-              add(href, k, txt || baseName(href), 0, baseUri, {src:'link', di:i});
+              add(href, k, txt || baseName(href), 0, baseUri, {src:'link', di:i, main:(k === 'video' || k === 'stream') ? -120 : 0});
             }
           }
         } else if (tag === 'meta') {
@@ -229,7 +272,7 @@ object MediaFinder {
           var content = el.getAttribute('content') || '';
           if (content) {
             if (prop === 'og:video' || prop === 'og:video:url' || prop === 'og:video:secure_url' || prop === 'twitter:player:stream') {
-              add(content, 'video', doc.title || 'Video', 0, baseUri);
+              add(content, 'video', doc.title || 'Video', 0, baseUri, {src:'meta-video', di:i, main:280});
             } else if (prop === 'og:audio' || prop === 'og:audio:url' || prop === 'og:audio:secure_url') {
               add(content, 'audio', doc.title || 'Audio', 0, baseUri);
             } else if (prop === 'og:image' || prop === 'og:image:secure_url' || prop === 'twitter:image' || prop === 'twitter:image:src') {
@@ -413,7 +456,8 @@ object MediaFinder {
                         width = o.optInt("w", 0), height = o.optInt("h", 0),
                         displayWidth = o.optInt("dw", 0), displayHeight = o.optInt("dh", 0),
                         domIndex = o.optInt("di", -1), pageTop = o.optInt("top", -1),
-                        source = o.optString("src", ""), context = o.optString("ctx", "")
+                        source = o.optString("src", ""), context = o.optString("ctx", ""),
+                        durationSec = o.optInt("dur", 0), mainScore = o.optInt("main", 0)
                     )
                 )
             }

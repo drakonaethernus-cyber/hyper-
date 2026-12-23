@@ -5636,8 +5636,70 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     list.add(MediaCandidate(n.url, k, prettyUrl(n.url), ""))
                 }
             }
-            _mediaPicker.value = list
+            _mediaPicker.value = onlyMainVideo(list, activeHolder()?.title.orEmpty())
         }
+    }
+
+    /**
+     * A Mídia do site mostra um único vídeo: o principal da página atual.
+     * Prévias de relacionados, trailers e variantes de qualidade ficam
+     * fora. Fotos, áudios e arquivos continuam como estavam.
+     * O principal é escolhido por sinais gerais: tamanho do player na
+     * tela, duração, estar tocando, controles, og:video da página e
+     * qualidade/manifesto do endereço capturado na rede.
+     */
+    private fun onlyMainVideo(items: List<MediaCandidate>, pageTitle: String): List<MediaCandidate> {
+        val videos = items.filter {
+            val k = MediaFinder.normalizeKind(it.kind, it.url)
+            (k == "video" || k == "stream") && !VideoHunter.isRejected(it.url)
+        }
+        if (videos.isEmpty()) return items
+        fun rank(item: MediaCandidate): Int {
+            val kind = MediaFinder.normalizeKind(item.kind, item.url)
+            var score = item.mainScore
+            score += VideoHunter.score(
+                item.url,
+                kind,
+                item.source.ifBlank { "rede" }
+            )
+            if (kind == "stream") score += streamMasterScore(item.url)
+            when (item.source) {
+                "video" -> score += 140
+                "meta-video" -> score += 170
+                "link" -> score -= 120
+                "resource" -> score -= 40
+            }
+            when {
+                item.durationSec >= 600 -> score += 180
+                item.durationSec >= 120 -> score += 130
+                item.durationSec >= 60 -> score += 80
+                item.durationSec in 1..29 -> score -= 180
+            }
+            if (item.sizeBytes > 0) {
+                score += minOf(120L, item.sizeBytes / (10L * 1024L * 1024L)).toInt()
+            }
+            val low = item.url.lowercase(Locale.US)
+            if (Regex("[/_-](preview|trailer|sample|teaser|thumb|related|recommend)([/_.-]|$)")
+                    .containsMatchIn(low)
+            ) {
+                score -= 320
+            }
+            return score
+        }
+        val main = videos.maxByOrNull { rank(it) } ?: return items
+        val cleanTitle = pageTitle.trim()
+        val labelLooksLikeHost = main.label.isBlank() ||
+            (!main.label.contains(' ') && main.label.contains('.'))
+        val chosen = if (cleanTitle.isNotEmpty() && labelLooksLikeHost) {
+            main.copy(label = cleanTitle)
+        } else {
+            main
+        }
+        val rest = items.filter {
+            val k = MediaFinder.normalizeKind(it.kind, it.url)
+            k != "video" && k != "stream"
+        }
+        return listOf(chosen) + rest
     }
 
     fun playMediaCandidate(item: MediaCandidate) {
