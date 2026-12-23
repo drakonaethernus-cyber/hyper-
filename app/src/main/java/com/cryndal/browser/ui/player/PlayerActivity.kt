@@ -300,6 +300,7 @@ class PlayerActivity : ComponentActivity() {
     private var activeExternalUrl by mutableStateOf("")
     private var selectedQualityTarget by mutableIntStateOf(QUALITY_AUTO)
     private var appliedQualityOverrideOnce = false
+    private var autoPortugueseAudioApplied = false
     private var playbackError by mutableStateOf<PlaybackErrorInfo?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -629,9 +630,11 @@ class PlayerActivity : ComponentActivity() {
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setForceHighestSupportedBitrate(selectedQualityTarget == QUALITY_HIGHEST)
+                .setPreferredAudioLanguage("pt")
                 .build()
         }
         appliedQualityOverrideOnce = false
+        autoPortugueseAudioApplied = false
 
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(trackSelector)
@@ -677,6 +680,7 @@ class PlayerActivity : ComponentActivity() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                var portugueseAudio: Pair<Int, Int>? = null
                 val aOpts = mutableListOf<TrackOption>()
                 val tOpts = mutableListOf<TrackOption>()
                 val rawVOpts = mutableListOf<VideoQualityOption>()
@@ -747,6 +751,12 @@ class PlayerActivity : ComponentActivity() {
                                 if (g.isTrackSelected(tIdx) && aCodec.isEmpty()) {
                                     aCodec = fmt.sampleMimeType?.substringAfter("/")?.uppercase(Locale.US).orEmpty()
                                 }
+                                val rawLang = fmt.language.orEmpty().lowercase(Locale.US)
+                                if (portugueseAudio == null &&
+                                    (rawLang.startsWith("pt") || rawLang == "por" || rawLang == "pob")
+                                ) {
+                                    portugueseAudio = gIdx to tIdx
+                                }
                                 val lang = fmt.language?.let { Locale(it).displayLanguage }?.takeIf { it.isNotEmpty() }
                                     ?: "${Lang.t("অডিও")} $aCount"
                                 val label = buildString {
@@ -800,6 +810,19 @@ class PlayerActivity : ComponentActivity() {
                     )
                 audioTracks = aOpts
                 subtitleTracks = tOpts
+                // Dublagem automatica: se o video traz faixa em portugues,
+                // abre nela. Troca manual depois continua valendo, porque
+                // isto roda uma vez por video.
+                if (!autoPortugueseAudioApplied && portugueseAudio != null) {
+                    autoPortugueseAudioApplied = true
+                    val (gIdx, tIdx) = portugueseAudio
+                    val g = player.currentTracks.groups.getOrNull(gIdx)
+                    if (g != null && !g.isTrackSelected(tIdx) && g.isTrackSupported(tIdx)) {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, tIdx))
+                            .build()
+                    }
+                }
                 videoQualities = dedupedVOpts
                 if (vCodec.isNotEmpty()) videoCodecLabel = vCodec
                 if (aCodec.isNotEmpty()) audioCodecLabel = aCodec
