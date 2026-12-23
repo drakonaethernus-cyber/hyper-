@@ -55,7 +55,7 @@ object TorrentDownloader {
         val settings = params.settings
         settings.listenInterfaces("0.0.0.0:6881")
         settings.setEnableDht(false)
-        settings.connectionsLimit(200)
+        settings.connectionsLimit(60)
         settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
@@ -106,7 +106,7 @@ object TorrentDownloader {
     }
 
     private fun runTorrent(ctx: Context, magnet: String, task: Downloader.Task) {
-        val saveDir = File(ctx.getExternalFilesDir(null), "torrents/" + task.id)
+        val saveDir = File(ctx.filesDir, "torrents/" + task.id)
         try {
             saveDir.mkdirs()
             CrashLog.recordMessage(ctx, "torrent", "iniciando sessao")
@@ -115,7 +115,14 @@ object TorrentDownloader {
             var handle: TorrentHandle? = null
             var finished = false
             val listener = object : AlertListener {
-                override fun types(): IntArray? = null
+                override fun types(): IntArray = intArrayOf(
+                    AlertType.ADD_TORRENT.swig(),
+                    AlertType.TORRENT_FINISHED.swig(),
+                    AlertType.TORRENT_ERROR.swig(),
+                    AlertType.METADATA_RECEIVED.swig(),
+                    AlertType.TRACKER_REPLY.swig(),
+                    AlertType.TRACKER_ERROR.swig()
+                )
                 override fun alert(alert: Alert<*>) {
                     // So alertas importantes no diagnostico; conexao de
                     // peer e ruido e enche o historico.
@@ -149,6 +156,8 @@ object TorrentDownloader {
                 CrashLog.recordMessage(ctx, "torrent", "adicionando magnet")
                 sm.download(magnet, saveDir, torrent_flags_t())
                 CrashLog.recordMessage(ctx, "torrent", "magnet adicionado")
+                var lastPaused: Boolean? = null
+                var infoLida = false
                 var lastTick = 0L
                 var lastDone = 0L
                 var lastSpeedAt = System.currentTimeMillis()
@@ -156,12 +165,18 @@ object TorrentDownloader {
                     val h = handle
                     if (h != null) {
                         try {
-                            if (task.paused) h.pause() else h.resume()
-                            val info = h.torrentFile()
-                            if (info != null) {
-                                task.total = info.totalSize()
-                                val torrentName = info.name() ?: ""
-                                if (torrentName.isNotEmpty()) task.name = torrentName
+                            if (lastPaused != task.paused) {
+                                lastPaused = task.paused
+                                if (task.paused) h.pause() else h.resume()
+                            }
+                            if (!infoLida) {
+                                val info = h.torrentFile()
+                                if (info != null) {
+                                    infoLida = true
+                                    task.total = info.totalSize()
+                                    val torrentName = info.name() ?: ""
+                                    if (torrentName.isNotEmpty()) task.name = torrentName
+                                }
                             }
                         } catch (_: Exception) {
                         }
