@@ -83,11 +83,20 @@ object CrashLog {
                     depth++
                 }
             }
+            // Historico: registro novo no topo, antigos embaixo, com teto.
+            // Crash nativo nao registra nada, entao o ultimo passo gravado
+            // antes dele continua visivel em vez de um erro velho travado.
             val file = File(appCtx.filesDir, FILE_NAME)
+            val previous = try {
+                if (file.exists()) file.readText(Charsets.UTF_8) else ""
+            } catch (_: Throwable) {
+                ""
+            }
+            val combined = (text + "\n-----\n" + previous).take(60000)
             val tmp = File(appCtx.filesDir, "$FILE_NAME.tmp")
-            tmp.writeText(text.take(12000), Charsets.UTF_8)
+            tmp.writeText(combined, Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
-                file.writeText(text.take(12000), Charsets.UTF_8)
+                file.writeText(combined, Charsets.UTF_8)
                 tmp.delete()
             }
         } catch (_: Throwable) {
@@ -108,7 +117,7 @@ object CrashLog {
         return try {
             val file = File(context.applicationContext.filesDir, FILE_NAME)
             if (!file.exists() || file.length() == 0L) null
-            else file.readText(Charsets.UTF_8).take(12000)
+            else file.readText(Charsets.UTF_8).take(60000)
         } catch (_: Throwable) {
             null
         }

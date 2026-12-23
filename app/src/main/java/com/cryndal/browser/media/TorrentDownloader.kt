@@ -102,12 +102,18 @@ object TorrentDownloader {
         val saveDir = File(ctx.getExternalFilesDir(null), "torrents/" + task.id)
         try {
             saveDir.mkdirs()
+            CrashLog.recordMessage(ctx, "torrent", "iniciando sessao")
             val sm = ensureSession()
+            CrashLog.recordMessage(ctx, "torrent", "sessao ligada")
             var handle: TorrentHandle? = null
             var finished = false
             val listener = object : AlertListener {
                 override fun types(): IntArray? = null
                 override fun alert(alert: Alert<*>) {
+                    try {
+                        CrashLog.recordMessage(ctx, "torrent-alerta", alert.type().toString() + ": " + alert.message())
+                    } catch (_: Exception) {
+                    }
                     if (alert.type() == AlertType.TORRENT_FINISHED) {
                         finished = true
                     }
@@ -126,7 +132,9 @@ object TorrentDownloader {
             }
             sm.addListener(listener)
             try {
+                CrashLog.recordMessage(ctx, "torrent", "adicionando magnet")
                 sm.download(magnet, saveDir, torrent_flags_t())
+                CrashLog.recordMessage(ctx, "torrent", "magnet adicionado")
                 var lastTick = 0L
                 var lastDone = 0L
                 var lastSpeedAt = System.currentTimeMillis()
