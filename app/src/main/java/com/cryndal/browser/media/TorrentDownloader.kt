@@ -10,10 +10,10 @@ import com.cryndal.browser.core.PrefsStore
 import com.frostwire.jlibtorrent.AlertListener
 import com.frostwire.jlibtorrent.SessionManager
 import com.frostwire.jlibtorrent.TorrentHandle
-import com.frostwire.jlibtorrent.TorrentInfo
 import com.frostwire.jlibtorrent.alerts.AddTorrentAlert
 import com.frostwire.jlibtorrent.alerts.Alert
 import com.frostwire.jlibtorrent.alerts.AlertType
+import com.frostwire.jlibtorrent.swig.torrent_flags_t
 import java.io.File
 import java.net.URLDecoder
 
@@ -91,9 +91,13 @@ object TorrentDownloader {
             saveDir.mkdirs()
             val sm = ensureSession()
             var handle: TorrentHandle? = null
+            var finished = false
             val listener = object : AlertListener {
                 override fun types(): IntArray? = null
                 override fun alert(alert: Alert<*>) {
+                    if (alert.type() == AlertType.TORRENT_FINISHED) {
+                        finished = true
+                    }
                     if (alert.type() == AlertType.ADD_TORRENT) {
                         val h = (alert as AddTorrentAlert).handle()
                         try {
@@ -109,33 +113,40 @@ object TorrentDownloader {
             }
             sm.addListener(listener)
             try {
-                // Magnet nao traz os dados do torrent: primeiro busca os
-                // metadados nas fontes, depois baixa o conteudo.
-                val data = sm.fetchMagnet(magnet, 60, saveDir)
-                    ?: throw IllegalStateException("sem metadados do torrent")
-                sm.download(TorrentInfo(data), saveDir)
+                sm.download(magnet, saveDir, torrent_flags_t())
                 var lastTick = 0L
-                while (!task.stop) {
+                var lastDone = 0L
+                var lastSpeedAt = System.currentTimeMillis()
+                while (!task.stop && !finished) {
                     val h = handle
-                    if (h != null && h.isValid()) {
+                    if (h != null) {
                         try {
                             if (task.paused) h.pause() else h.resume()
-                            val status = h.status()
-                            task.total = status.totalWanted()
-                            task.done = status.totalWantedDone()
-                            task.speed = if (task.paused) 0L else status.downloadRate().toLong()
-                            val torrentName: String = try { status.name() ?: "" } catch (_: Exception) { "" }
-                            if (torrentName.isNotEmpty()) task.name = torrentName
-                            task.phase = when {
-                                task.paused -> "Pausado"
-                                task.total <= 0L -> "Procurando fontes do torrent…"
-                                else -> "Baixando torrent · " + status.numPeers() + " fontes"
+                            val info = h.torrentFile()
+                            if (info != null) {
+                                task.total = info.totalSize()
+                                val torrentName = info.name() ?: ""
+                                if (torrentName.isNotEmpty()) task.name = torrentName
                             }
-                            if (status.isFinished() || status.isSeeding()) break
                         } catch (_: Exception) {
                         }
                     }
+                    val doneNow = saveDir.walkTopDown()
+                        .filter { it.isFile }
+                        .sumOf { it.length() }
+                    if (task.total > 0L) task.done = minOf(doneNow, task.total)
                     val now = System.currentTimeMillis()
+                    if (now - lastSpeedAt >= 1000) {
+                        task.speed = if (task.paused) 0L
+                            else maxOf(0L, (doneNow - lastDone) * 1000 / (now - lastSpeedAt))
+                        lastDone = doneNow
+                        lastSpeedAt = now
+                    }
+                    task.phase = when {
+                        task.paused -> "Pausado"
+                        task.total <= 0L -> "Procurando fontes do torrent…"
+                        else -> "Baixando torrent"
+                    }
                     if (now - lastTick >= 500) {
                         lastTick = now
                         Downloader.publishSnapshots()
