@@ -59,6 +59,9 @@ object TorrentDownloader {
         settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
+        // Disco POSIX em vez de mmap: a documentacao da biblioteca
+        // indica isso para aparelhos Android onde o mmap crasha.
+        params.setPosixDiskIO()
         created.start(params)
         session = created
         return created
@@ -110,9 +113,16 @@ object TorrentDownloader {
             val listener = object : AlertListener {
                 override fun types(): IntArray? = null
                 override fun alert(alert: Alert<*>) {
-                    try {
-                        CrashLog.recordMessage(ctx, "torrent-alerta", alert.type().toString() + ": " + alert.message())
-                    } catch (_: Exception) {
+                    // So alertas importantes no diagnostico; conexao de
+                    // peer e ruido e enche o historico.
+                    val tipo = alert.type()
+                    if (tipo != AlertType.PEER_CONNECT &&
+                        tipo != AlertType.PEER_DISCONNECTED
+                    ) {
+                        try {
+                            CrashLog.recordMessage(ctx, "torrent-alerta", tipo.toString() + ": " + alert.message())
+                        } catch (_: Exception) {
+                        }
                     }
                     if (alert.type() == AlertType.TORRENT_FINISHED) {
                         finished = true
