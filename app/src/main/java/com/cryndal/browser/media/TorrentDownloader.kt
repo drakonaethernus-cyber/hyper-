@@ -97,7 +97,7 @@ object TorrentDownloader {
                         val h = (alert as AddTorrentAlert).handle()
                         // So assume o torrent desta tarefa: mesmo diretorio.
                         try {
-                            if (h.savePath() == saveDir.absolutePath) {
+                            if (h.status().savePath() == saveDir.absolutePath) {
                                 handle = h
                                 synchronized(handles) { handles[task.id] = h }
                                 h.resume()
@@ -113,15 +113,15 @@ object TorrentDownloader {
                 var lastTick = 0L
                 while (!task.stop) {
                     val h = handle
-                    if (h != null && h.isValid) {
+                    if (h != null && h.isValid()) {
                         try {
                             if (task.paused) h.pause() else h.resume()
                             val status = h.status()
                             task.total = status.totalWanted()
                             task.done = status.totalWantedDone()
                             task.speed = if (task.paused) 0L else status.downloadRate().toLong()
-                            val torrentName = try { h.name() } catch (_: Exception) { "" }
-                            if (!torrentName.isNullOrEmpty()) task.name = torrentName
+                            val torrentName: String = try { status.name() ?: "" } catch (_: Exception) { "" }
+                            if (torrentName.isNotEmpty()) task.name = torrentName
                             task.phase = when {
                                 task.paused -> "Pausado"
                                 task.total <= 0L -> "Procurando fontes do torrent…"
