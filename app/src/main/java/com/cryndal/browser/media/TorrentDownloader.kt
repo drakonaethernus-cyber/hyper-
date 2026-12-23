@@ -54,15 +54,11 @@ object TorrentDownloader {
         // barra), DHT ligado, UPnP/NAT-PMP/LSD desligados.
         val settings = SettingsPack()
         settings.listenInterfaces("0.0.0.0:6881")
-        settings.setEnableDht(true)
+        settings.setEnableDht(false) // DHT crasha na busca de nomes neste Android; tracker basta
         settings.connectionsLimit(200)
         settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
-        // Disco sem cache do sistema: o modo mmap padrao crasha em
-        // alguns Android ao comecar a gravar os pedacos.
-        settings.setInteger(settings_pack.int_types.disk_io_write_mode.swigValue(), 1)
-        settings.setInteger(settings_pack.int_types.disk_io_read_mode.swigValue(), 1)
         created.applySettings(settings)
         session = created
         return created
