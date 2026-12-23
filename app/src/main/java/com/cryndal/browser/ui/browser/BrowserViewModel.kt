@@ -1367,6 +1367,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             tab.lastErrorUrl = null
             if (u != tab.url) {
+                // Candidato de video da pagina anterior nao pode vazar
+                // para a nova: era isso que fazia o player abrir o
+                // video A depois de navegar para o video B.
+                clearSniffed(view)
                 tab.blockedAds = 0
                 tab.blockedPopups = 0
                 tab.blockedRedirects = 0
@@ -1459,6 +1463,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val u = url ?: return
             if (u == "about:blank") return
             val changed = u != tab.url
+            if (changed && !isReload && isRealPage(u)) {
+                // Navegacao interna (SPA) tambem troca o video: limpa os
+                // candidatos antigos, guardando so os ultimos instantes
+                // que ja podem ser do video novo.
+                clearSniffed(view, keepRecentMs = 1500L)
+            }
             tab.url = u
             if (isRealPage(u) && !isDownloadUrl(u)) tab.lastGood = u
             if (isHomeUrl(u) && tab.id == _activeTabId.value) showBars()
@@ -6268,10 +6278,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 .filter { it.startsWith("http") && MediaFinder.classifyUrl(it) == "stream" }
                 .maxByOrNull { streamMasterScore(it) }
                 .orEmpty()
-            val urlLowRes = url.startsWith("http") && mediaQualityRank(url) in 1..480
             val candidate = when {
-                bestStreamCandidate.isNotEmpty() && (url.isEmpty() || MediaFinder.classifyUrl(url) == "stream" || urlLowRes) ->
-                    bestStreamCandidate
+                // O video que esta tocando na pagina e a verdade: manifesto
+                // capturado na rede so substitui quando o direto tambem e
+                // manifesto (variante de qualidade) ou nao existe. Antes,
+                // um manifesto do video anterior vencia o video atual.
+                url.startsWith("http") && MediaFinder.classifyUrl(url) != "stream" -> url
+                bestStreamCandidate.isNotEmpty() -> bestStreamCandidate
                 url.startsWith("http") -> url
                 sniffedUrl.startsWith("http") -> sniffedUrl
                 perf.startsWith("http") -> perf
@@ -6789,6 +6802,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     !kp.endsWith(".m3u8") && !kp.endsWith(".mpd")
                 } ?: map.keys.firstOrNull() ?: break
                 map.remove(first)
+            }
+        }
+    }
+
+    private fun clearSniffed(view: WebView?, keepRecentMs: Long = 0L) {
+        if (view == null) return
+        synchronized(sniffed) {
+            val map = sniffed[view] ?: return
+            if (keepRecentMs <= 0L) {
+                map.clear()
+            } else {
+                val cutoff = System.currentTimeMillis() - keepRecentMs
+                map.entries.removeAll { it.value < cutoff }
             }
         }
     }

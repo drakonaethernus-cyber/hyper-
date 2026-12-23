@@ -368,6 +368,46 @@ class PlayerActivity : ComponentActivity() {
         if (!inPipMode) immersive()
     }
 
+    // launchMode singleTop: abrir outro video com o player ainda vivo
+    // (ex.: PiP) entrega o intent novo aqui. Sem isto, o player
+    // continuava mostrando o video anterior.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val newUrl = intent.getStringExtra("url").orEmpty().trim()
+        if (newUrl.isEmpty()) return
+        saveWatchPosition()
+        setIntent(intent)
+        cancelPendingRetry()
+        url = newUrl
+        audioUrl = intent.getStringExtra("audioUrl").orEmpty().trim()
+        videoTitle = intent.getStringExtra("title").orEmpty()
+        cookie = intent.getStringExtra("cookie").orEmpty()
+        referer = intent.getStringExtra("referer").orEmpty().trim()
+        origin = intent.getStringExtra("origin").orEmpty().trim().ifEmpty { deriveOrigin(referer) }
+        pageUrl = intent.getStringExtra("pageUrl").orEmpty().ifEmpty { referer }
+        agent = intent.getStringExtra("agent").orEmpty().ifBlank { DEFAULT_UA }
+        externalQualities = parseExternalQualities(intent.getStringExtra("qualitiesJson"))
+        activeExternalUrl = url
+        durationMs = 0L
+        positionMs = 0L
+        bufferedMs = 0L
+        lastShownPos = 0L
+        videoWidth = 0
+        videoHeight = 0
+        videoCodecLabel = ""
+        audioCodecLabel = ""
+        audioTracks = emptyList()
+        subtitleTracks = emptyList()
+        videoQualities = emptyList()
+        appliedQualityOverrideOnce = false
+        useLegacy = decoderMode == DecoderMode.LEGACY
+        resetRecoveryFlags()
+        val prefs = PrefsStore.prefs(this)
+        val savedPos = prefs.getLong("watch_pos_" + watchKey(), 0L)
+        startFromCurrentConfig(resumeMs = if (savedPos > 30_000L) savedPos else 0L)
+        immersive()
+    }
+
     private fun watchKey(): String =
         (pageUrl.ifBlank { url }).hashCode().toString()
 
