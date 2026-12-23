@@ -328,6 +328,7 @@ data class TabHolder(
     var redirectBaseDomain: String = "",
     var lastApprovedRedirectDomain: String = "",
     var pageCommittedAtMs: Long = 0L,
+    var urlChangedAtMs: Long = 0L,
     var lastJsAlertAtMs: Long = 0L,
     var lastActivatedAtMs: Long = 0L,
     var savedWebState: Bundle? = null,

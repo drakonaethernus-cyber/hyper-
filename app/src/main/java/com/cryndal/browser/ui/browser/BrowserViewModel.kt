@@ -1371,6 +1371,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 // para a nova: era isso que fazia o player abrir o
                 // video A depois de navegar para o video B.
                 clearSniffed(view)
+                tab.urlChangedAtMs = System.currentTimeMillis()
                 tab.blockedAds = 0
                 tab.blockedPopups = 0
                 tab.blockedRedirects = 0
@@ -1468,6 +1469,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 // candidatos antigos, guardando so os ultimos instantes
                 // que ja podem ser do video novo.
                 clearSniffed(view, keepRecentMs = 1500L)
+                tab.urlChangedAtMs = System.currentTimeMillis()
             }
             tab.url = u
             if (isRealPage(u) && !isDownloadUrl(u)) tab.lastGood = u
@@ -5989,6 +5991,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val bestHost = try { Uri.parse(best).host } catch (_: Exception) { null }
                 val curHost = try { Uri.parse(url).host } catch (_: Exception) { null }
                 if (bestHost != null && bestHost.equals(curHost, ignoreCase = true) &&
+                    sameStreamFamily(url, best) &&
                     streamMasterScore(best) >= streamMasterScore(url) + 40
                 ) {
                     targetUrl = best
@@ -6127,7 +6130,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
+        val fsCutoffMs = tab.urlChangedAtMs
         val fsInspectJs = """(function(){try{
+            var cutoffMs = $fsCutoffMs;
             function direct(u){
                 if(!u)return '';
                 u=String(u).trim();
@@ -6224,6 +6229,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 for(var i=0;i<entries.length;i++){
                     var en=entries[i];
+                    if(cutoffMs>0 && en && (performance.timeOrigin+en.startTime)<cutoffMs-1500)continue;
                     var u=direct(en&&en.name);
                     if(!u||seen[u])continue;
                     seen[u]=1;
@@ -6232,7 +6238,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     if(/googlevideo\.com\/videoplayback/i.test(low)&&/[?&]range=/i.test(low))continue;
                     if(/\.(m3u8|mpd)$/i.test(path)||/[?&](format|ext|type)=(m3u8|hls|mpd|dash)\b/i.test(low)){
                         var s=masterScore(u);
-                        if(s>bestStreamScore){bestStreamScore=s;bestStream=u;}
+                        if(s>=bestStreamScore){bestStreamScore=s;bestStream=u;}
                         continue;
                     }
                     if(/\.(mp4|m4v|webm|mkv|mov)$/i.test(path)||en.initiatorType==='video'){
@@ -6276,6 +6282,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val sniffedUrl = sniffedBest(wv).orEmpty()
             val bestStreamCandidate = listOf(sniffedUrl, perf, url)
                 .filter { it.startsWith("http") && MediaFinder.classifyUrl(it) == "stream" }
+                .filter {
+                    url.isEmpty() || MediaFinder.classifyUrl(url) != "stream" ||
+                        it == url || sameStreamFamily(url, it)
+                }
                 .maxByOrNull { streamMasterScore(it) }
                 .orEmpty()
             val candidate = when {
@@ -6892,7 +6902,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (!u.startsWith("http")) return@filter false
             if (MediaFinder.classifyUrl(u) != "video") return@filter false
             val h = try { Uri.parse(u).host } catch (_: Exception) { null }
-            h != null && h.equals(selHost, ignoreCase = true) && mediaQualityRank(u) > 0
+            h != null && h.equals(selHost, ignoreCase = true) && mediaQualityRank(u) > 0 &&
+                sameStreamFamily(selectedUrl, u)
         }.distinctBy { mediaQualityRank(it) }
             .sortedByDescending { mediaQualityRank(it) }
         if (candidates.size <= 1) return ""
@@ -6911,6 +6922,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         return if (arr.length() > 1) arr.toString() else ""
     }
 
+    // Manifesto mestre so substitui variante do MESMO video: mesmo
+    // diretorio ou trecho longo de caminho em comum. Mesmo host nao
+    // basta, senao o mestre do video anterior troca o video atual.
+    private fun sameStreamFamily(a: String, b: String): Boolean {
+        fun parts(u: String): List<String> = try {
+            Uri.parse(u).pathSegments.orEmpty().map { it.lowercase(Locale.US) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val pa = parts(a)
+        val pb = parts(b)
+        if (pa.isEmpty() || pb.isEmpty()) return false
+        val dirA = pa.dropLast(1)
+        val dirB = pb.dropLast(1)
+        if (dirA.isNotEmpty() && dirA == dirB) return true
+        val common = pa.toSet().intersect(pb.toSet())
+        return common.any { seg ->
+            seg.length >= 8 && seg.any { it.isDigit() } &&
+                seg !in setOf("playlist", "manifest", "master.m3u8", "index.m3u8")
+        }
+    }
+
     private fun sniffedBest(view: WebView?): String? {
         // Chronological (oldest first) so ties favor the master playlist loaded before child variants
         val chrono = sniffedList(view).asReversed()
@@ -6923,7 +6956,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             for (i in 1 until streams.size) {
                 val u = streams[i]
                 val s = streamMasterScore(u)
-                if (s > bestScore) {
+                if (s >= bestScore) {
                     best = u
                     bestScore = s
                 }

@@ -21,6 +21,7 @@
 
   var taken = 0;
   var lastHref = location.href;
+  var hrefChangedAt = 0;
   var WARM = 20000;
   var lastTap = 0;
   var tries = {};
@@ -29,6 +30,7 @@
   function checkHref() {
     if (location.href !== lastHref) {
       lastHref = location.href;
+      hrefChangedAt = performance.now();
       taken = 0;
     }
   }
@@ -101,8 +103,10 @@
       var bestVideoRank = -1;
       var bestVideoSize = -1;
       var seen = {};
+      checkHref();
       for (var i = 0; i < entries.length; i++) {
         var en = entries[i];
+        if (hrefChangedAt && en && en.startTime < hrefChangedAt - 1500) continue;
         var name = en && en.name;
         if (!name) continue;
         var u = direct(name);
