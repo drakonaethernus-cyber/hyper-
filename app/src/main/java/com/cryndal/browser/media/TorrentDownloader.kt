@@ -9,6 +9,8 @@ import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.PrefsStore
 import com.frostwire.jlibtorrent.AlertListener
 import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.SettingsPack
+import com.frostwire.jlibtorrent.swig.settings_pack
 import com.frostwire.jlibtorrent.TorrentHandle
 import com.frostwire.jlibtorrent.alerts.AddTorrentAlert
 import com.frostwire.jlibtorrent.alerts.Alert
@@ -47,6 +49,17 @@ object TorrentDownloader {
         session?.let { return it }
         val created = SessionManager()
         created.start()
+        // Sessao configurada como os apps de torrent fazem: escuta so
+        // IPv4 numa porta fixa (sem descobrir interfaces, que o Android
+        // barra), DHT ligado, UPnP/NAT-PMP/LSD desligados.
+        val settings = SettingsPack()
+        settings.listenInterfaces("0.0.0.0:6881")
+        settings.setEnableDht(true)
+        settings.connectionsLimit(200)
+        settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
+        settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
+        settings.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
+        created.applySettings(settings)
         session = created
         return created
     }
