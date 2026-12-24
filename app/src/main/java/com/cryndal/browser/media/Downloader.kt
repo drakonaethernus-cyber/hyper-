@@ -19,6 +19,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.os.Looper
 import android.webkit.CookieManager
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import com.cryndal.browser.core.CrashLog
 import com.cryndal.browser.core.Lang
@@ -71,7 +72,7 @@ object Downloader {
         val url: String = "",
         val id: String = UUID.randomUUID().toString()
     ) {
-        val mime: String = mime ?: ""
+        @Volatile var mime: String = mime ?: ""
         @Volatile var total: Long = 0L
         @Volatile var done: Long = 0L
         @Volatile var speed: Long = 0L
@@ -669,8 +670,11 @@ object Downloader {
                 } else {
                     URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
                 }
-                val name = suggestedName?.takeIf { it.isNotBlank() }
-                    ?: fileName("download", null, parsedMime)
+                val name = withExtension(
+                    suggestedName?.takeIf { it.isNotBlank() }
+                        ?: fileName("download", null, parsedMime),
+                    parsedMime
+                )
                 val temp = File(appCtx.cacheDir, "dl_blob_${System.currentTimeMillis()}.tmp")
                 FileOutputStream(temp).use { it.write(bytes) }
                 val folder = DownloadFolder.current(appCtx)
@@ -823,6 +827,7 @@ object Downloader {
             val probe = openDownloadConnection(url, ua, referer, "bytes=0-0")
             try {
                 if (probe.responseCode != 206) return false to null
+                applyResponseName(task, probe)
                 val rangeTotal = probe.getHeaderField("Content-Range")
                     ?.substringAfter('/', "")?.trim()?.toLongOrNull()
                 if (rangeTotal != null && rangeTotal > 0L) total = rangeTotal
@@ -1027,6 +1032,7 @@ object Downloader {
                             task.done = 0L
                         }
 
+                        applyResponseName(task, cn)
                         cn.getHeaderField("Content-Range")?.let { range ->
                             val totalPart = range.substringAfter('/', "").trim().toLongOrNull()
                             if (totalPart != null && totalPart > 0L) task.total = totalPart
@@ -1155,6 +1161,24 @@ object Downloader {
         }
 
         try {
+            // Última rede: nome ainda sem extensão, mas o conteúdo é um APK
+            // de verdade (servidor mandou octet-stream sem nome) -> .apk.
+            if (!hasExtension(task.name)) {
+                val isApk = try {
+                    @Suppress("DEPRECATION")
+                    ctx.packageManager.getPackageArchiveInfo(
+                        temp.absolutePath, PackageManager.GET_META_DATA
+                    )?.packageName != null
+                } catch (_: Throwable) {
+                    false
+                }
+                if (isApk) {
+                    task.name += ".apk"
+                    task.mime = "application/vnd.android.package-archive"
+                } else {
+                    task.name = withExtension(task.name, task.mime)
+                }
+            }
             task.name = versionedHyperName(ctx, temp, task)
             val record = publishFile(ctx, temp, task.name, task.mime, task.folder)
             if (record != null) {
@@ -1239,57 +1263,170 @@ object Downloader {
         return if (dot <= 0) "$name ($n)" else "${name.substring(0, dot)} ($n)${name.substring(dot)}"
     }
 
-    fun fileName(url: String?, cd: String?, mime: String?): String {
-        var name: String? = null
+    /** Extensão conhecida do mime, sem ponto. Null se não der pra saber. */
+    private fun extensionForMime(mime: String?): String? {
+        val m = mime?.substringBefore(';')?.trim()?.lowercase(Locale.US).orEmpty()
+        if (m.isEmpty() || m == "application/octet-stream" || m == "binary/octet-stream") {
+            return null
+        }
+        val known = when {
+            "android.package-archive" in m -> "apk"
+            "pdf" in m -> "pdf"
+            "png" in m -> "png"
+            "webp" in m -> "webp"
+            "gif" in m -> "gif"
+            "avif" in m -> "avif"
+            m.startsWith("image/") -> "jpg"
+            m.startsWith("audio/") && "mp4" in m -> "m4a"
+            "aac" in m -> "aac"
+            "ogg" in m -> "ogg"
+            "wav" in m -> "wav"
+            "flac" in m -> "flac"
+            m.startsWith("audio/") -> "mp3"
+            m.startsWith("video/") && "webm" in m -> "webm"
+            m.startsWith("video/") && "matroska" in m -> "mkv"
+            m.startsWith("video/") -> "mp4"
+            "zip" in m -> "zip"
+            "x-rar" in m -> "rar"
+            "7z" in m -> "7z"
+            "epub" in m -> "epub"
+            "msword" in m || "wordprocessingml" in m -> "docx"
+            "spreadsheetml" in m || "ms-excel" in m -> "xlsx"
+            "presentationml" in m || "ms-powerpoint" in m -> "pptx"
+            m == "text/plain" -> "txt"
+            m == "text/html" -> "html"
+            "json" in m -> "json"
+            else -> null
+        }
+        if (known != null) return known
+        return try {
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(m)
+                ?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun hasExtension(name: String): Boolean {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0 || dot == name.length - 1) return false
+        val ext = name.substring(dot + 1)
+        return ext.length in 1..10 && ext.all { it.isLetterOrDigit() }
+    }
+
+    /** Nome sem extensão ganha a extensão do mime, sempre que der pra saber. */
+    private fun withExtension(name: String, mime: String?): String {
+        val clean = name.trim().trimEnd('.')
+        if (clean.isEmpty() || hasExtension(clean)) return name
+        val ext = extensionForMime(mime) ?: return clean
+        return "$clean.$ext"
+    }
+
+    /** filename= ou filename*=UTF-8'' de um Content-Disposition. */
+    private fun dispositionFileName(cd: String?): String? {
+        if (cd.isNullOrEmpty()) return null
+        val lower = cd.lowercase(Locale.US)
+        var i = lower.indexOf("filename*=")
+        var raw: String? = null
+        if (i >= 0) {
+            raw = cd.substring(i + 10).substringBefore(';').trim().trim('"')
+            // RFC 5987: charset'lang'valor-percent-encoded
+            val parts = raw.split("'", limit = 3)
+            if (parts.size == 3) raw = parts[2]
+        } else {
+            i = lower.indexOf("filename=")
+            if (i < 0) return null
+            raw = cd.substring(i + 9).trim()
+            if (raw.startsWith("\"")) {
+                raw = raw.substring(1)
+                val q = raw.indexOf('"')
+                if (q > 0) raw = raw.substring(0, q)
+            } else {
+                raw = raw.substringBefore(';').trim()
+            }
+        }
+        val decoded = try {
+            URLDecoder.decode(raw.orEmpty(), "UTF-8")
+        } catch (_: Exception) {
+            raw.orEmpty()
+        }
+        return decoded.trim().takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * A resposta final (depois dos redirects) sabe o nome e o tipo reais:
+     * Content-Disposition/Content-Type dela corrigem o nome congelado no
+     * início. Sem isso, link do GitHub vira o UUID do release-assets,
+     * sem extensão nenhuma.
+     */
+    private fun applyResponseName(task: Task, cn: HttpURLConnection) {
         try {
-            if (cd != null) {
-                val i = cd.lowercase(Locale.US).indexOf("filename=")
-                if (i >= 0) {
-                    name = cd.substring(i + 9).trim()
-                    if (name.startsWith("\"")) {
-                        name = name.substring(1)
-                        val q = name.indexOf('"')
-                        if (q > 0) name = name.substring(0, q)
-                    } else {
-                        val sc = name.indexOf(';')
-                        if (sc > 0) name = name.substring(0, sc).trim()
+            val contentType = cn.contentType?.substringBefore(';')?.trim()
+            if (!contentType.isNullOrEmpty() &&
+                (task.mime.isEmpty() || task.mime == "application/octet-stream")
+            ) {
+                task.mime = contentType
+            }
+            val serverName = dispositionFileName(cn.getHeaderField("Content-Disposition"))
+            when {
+                !serverName.isNullOrEmpty() && !hasExtension(task.name) ->
+                    task.name = withExtension(sanitizeName(serverName), contentType ?: task.mime)
+                !hasExtension(task.name) -> {
+                    val finalSegment = try {
+                        Uri.parse(cn.url.toString()).lastPathSegment
+                    } catch (_: Exception) {
+                        null
                     }
-                    try { name = URLDecoder.decode(name, "UTF-8") } catch (_: Exception) {}
+                    task.name = if (!finalSegment.isNullOrEmpty() && hasExtension(finalSegment)) {
+                        sanitizeName(finalSegment)
+                    } else {
+                        withExtension(task.name, contentType ?: task.mime)
+                    }
                 }
             }
-            if (name.isNullOrEmpty() && url != null) {
-                name = Uri.parse(url).lastPathSegment
-            }
-        } catch (_: Exception) {}
-        var out = if (name.isNullOrEmpty()) "download" else name
-        out = out.replace("/", "_").replace("\\", "_").replace("..", "_")
+            publishSnapshots()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun sanitizeName(name: String): String {
+        var out = name.replace("/", "_").replace("\\", "_").replace("..", "_").trim()
         if (out.length > 90) {
             val dot = out.lastIndexOf('.')
             val ext = if (dot > 0) out.substring(dot) else ""
             out = out.substring(0, 80) + ext
         }
-        if ('.' !in out) {
-            val m = mime?.lowercase(Locale.US).orEmpty()
-            out += when {
-                "pdf" in m -> ".pdf"
-                "png" in m -> ".png"
-                "webp" in m -> ".webp"
-                "gif" in m -> ".gif"
-                "avif" in m -> ".avif"
-                m.startsWith("image/") -> ".jpg"
-                m.startsWith("audio/") && "mp4" in m -> ".m4a"
-                "aac" in m -> ".aac"
-                "ogg" in m -> ".ogg"
-                "wav" in m -> ".wav"
-                "flac" in m -> ".flac"
-                m.startsWith("audio/") -> ".mp3"
-                m.startsWith("video/") && "webm" in m -> ".webm"
-                m.startsWith("video/") -> ".mp4"
-                "zip" in m -> ".zip"
-                "android.package-archive" in m -> ".apk"
-                else -> ""
+        return out.ifEmpty { "download" }
+    }
+
+    fun fileName(url: String?, cd: String?, mime: String?): String {
+        var name: String? = dispositionFileName(cd)
+        var effectiveMime = mime
+        try {
+            if (url != null) {
+                val uri = Uri.parse(url)
+                // URL assinada (GitHub/Azure): o caminho é um UUID e o nome
+                // real vai nos parâmetros rscd/response-content-disposition,
+                // o tipo em rsct/response-content-type.
+                if (name.isNullOrEmpty()) {
+                    name = dispositionFileName(uri.getQueryParameter("rscd"))
+                        ?: dispositionFileName(uri.getQueryParameter("response-content-disposition"))
+                }
+                if (effectiveMime.isNullOrEmpty() ||
+                    effectiveMime == "application/octet-stream"
+                ) {
+                    effectiveMime = uri.getQueryParameter("rsct")
+                        ?: uri.getQueryParameter("response-content-type")
+                        ?: effectiveMime
+                }
+                if (name.isNullOrEmpty()) {
+                    name = uri.lastPathSegment?.let {
+                        try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it }
+                    }
+                }
             }
-        }
-        return out
+        } catch (_: Exception) {}
+        val out = sanitizeName(if (name.isNullOrEmpty()) "download" else name)
+        return withExtension(out, effectiveMime)
     }
 }
