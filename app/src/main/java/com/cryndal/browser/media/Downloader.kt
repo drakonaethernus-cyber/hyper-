@@ -83,6 +83,7 @@ object Downloader {
         @Volatile var paused: Boolean = false
         @Volatile var phase: String = Lang.t("সংযোগ হচ্ছে…")
         @Volatile var folder: String = ""
+        @Volatile var pageUrl: String = ""
 
         fun percent(): Int = if (total <= 0) 0 else ((done * 100L) / total).toInt().coerceIn(0, 100)
 
@@ -729,6 +730,7 @@ object Downloader {
             created.total = if (len > 0) len else 0L
             created.selfUpdate = isAppUpdate(url, created.name)
             created.folder = DownloadFolder.normalize(folder)
+            created.pageUrl = referer.orEmpty()
             if (!DownloadFolder.hasChosen(created.folder)) {
                 val msg = "Escolha uma pasta de destino para baixar."
                 _lastError.value = msg
@@ -1175,7 +1177,8 @@ object Downloader {
                 uri = record.toString(),
                 mime = task.mime,
                 size = task.done,
-                sourceUrl = task.url
+                sourceUrl = task.url,
+                pageUrl = task.pageUrl
             )
             removeTask(task)
             Notify.done(ctx, task, record, task.mime)

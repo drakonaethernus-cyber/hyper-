@@ -1617,6 +1617,11 @@ fun BrowserScreen(
                 viewModel.openPlayer(uri, name)
             },
             onClearRecords = { PrefsStore.clearDownloads(context) },
+            onRedownload = { rec -> viewModel.redownloadRecord(rec) },
+            onVisitSite = { url ->
+                viewModel.setOverlay(BrowserOverlay.NONE)
+                viewModel.go(url)
+            },
             onDismiss = { viewModel.setOverlay(BrowserOverlay.NONE) }
         )
 

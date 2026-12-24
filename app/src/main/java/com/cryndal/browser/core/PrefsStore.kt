@@ -23,7 +23,10 @@ data class DownloadRecord(
     val mime: String,
     val size: Long,
     val timestamp: Long,
-    val sourceUrl: String = ""
+    val sourceUrl: String = "",
+    // Página de onde o download saiu ("Visitar o site"). Registros antigos
+    // não têm; fica vazio e a opção some do menu.
+    val pageUrl: String = ""
 )
 
 object PrefsStore {
@@ -89,7 +92,8 @@ object PrefsStore {
                         mime = o.optString("m", ""),
                         size = o.optLong("s", 0L),
                         timestamp = o.optLong("t", 0L),
-                        sourceUrl = o.optString("src", "")
+                        sourceUrl = o.optString("src", ""),
+                        pageUrl = o.optString("page", "")
                     )
                 )
             }
@@ -104,7 +108,8 @@ object PrefsStore {
         uri: String,
         mime: String?,
         size: Long,
-        sourceUrl: String = ""
+        sourceUrl: String = "",
+        pageUrl: String = ""
     ) {
         try {
             val p = prefs(context)
@@ -116,6 +121,7 @@ object PrefsStore {
                 put("s", size)
                 put("t", System.currentTimeMillis())
                 if (sourceUrl.isNotEmpty()) put("src", sourceUrl)
+                if (pageUrl.isNotEmpty()) put("page", pageUrl)
             }
             val next = JSONArray()
             next.put(entry)
@@ -149,6 +155,28 @@ object PrefsStore {
             }
             p.edit().putString(KEY_DOWNLOADS, next.toString()).apply()
             refreshDownloads(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Atualiza nome/uri de um registro (renomear arquivo). */
+    fun updateDownloadRecord(context: Context, record: DownloadRecord, newName: String, newUri: String) {
+        try {
+            val p = prefs(context)
+            val arr = JSONArray(p.getString(KEY_DOWNLOADS, "[]") ?: "[]")
+            var done = false
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (!done && o.optLong("t", -1L) == record.timestamp && o.optString("u", "") == record.uri) {
+                    o.put("n", newName)
+                    o.put("u", newUri)
+                    done = true
+                }
+            }
+            if (done) {
+                p.edit().putString(KEY_DOWNLOADS, arr.toString()).apply()
+                refreshDownloads(context)
+            }
         } catch (_: Exception) {
         }
     }

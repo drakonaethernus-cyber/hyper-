@@ -6660,6 +6660,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissDownloadConfirm() {
         _downloadConfirm.value = null
+        pendingPageUrl = null
     }
 
     private fun startDownloadChecked(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String) {
@@ -6683,17 +6684,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private var pendingDownloadFolder: String = ""
 
+    // Página de origem quando o download é um "baixar novamente" da lista:
+    // sem isso o registro novo herdaria a página aberta na hora, errada.
+    private var pendingPageUrl: String? = null
+
+    fun redownloadRecord(record: DownloadRecord) {
+        if (!record.sourceUrl.startsWith("http", ignoreCase = true)) return
+        pendingPageUrl = record.pageUrl.ifEmpty { null }
+        askDownload(
+            record.sourceUrl, null,
+            "attachment; filename=\"${record.name.replace("\"", "")}\"",
+            record.mime.ifEmpty { null }, record.size
+        )
+    }
+
     fun proceedDownload(url: String, ua: String?, cd: String?, mime: String?, length: Long, folder: String = pendingDownloadFolder) {
         if (!DownloadFolder.hasChosen(folder)) return
         try {
             val pref = prefs.getString("dlmgr", "builtin") ?: "builtin"
             val apps = DownloadApps.list(appCtx, url, mime)
             if (pref == "builtin" || pref == "internal" || apps.isEmpty()) {
-                Downloader.start(appCtx, url, ua, cd, mime, length, activeHolder()?.url, folder)
+                Downloader.start(appCtx, url, ua, cd, mime, length, pendingPageUrl ?: activeHolder()?.url, folder)
+                pendingPageUrl = null
                 return
             }
             if (pref != "ask") {
-                if (DownloadApps.open(appCtx, pref, url, mime)) return
+                if (DownloadApps.open(appCtx, pref, url, mime)) {
+                    pendingPageUrl = null
+                    return
+                }
             }
             _downloadPicker.value = DownloadPickerData(url, ua, cd, mime, length, apps)
         } catch (e: Throwable) {
@@ -6718,10 +6737,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun chooseDownloadTarget(data: DownloadPickerData, pkg: String?) {
         _downloadPicker.value = null
         if (pkg == null) {
-            Downloader.start(appCtx, data.url, data.ua, data.cd, data.mime, data.length, activeHolder()?.url, pendingDownloadFolder)
+            Downloader.start(appCtx, data.url, data.ua, data.cd, data.mime, data.length, pendingPageUrl ?: activeHolder()?.url, pendingDownloadFolder)
         } else {
             DownloadApps.open(appCtx, pkg, data.url, data.mime)
         }
+        pendingPageUrl = null
     }
 
     private fun hasNotificationPermission(): Boolean {

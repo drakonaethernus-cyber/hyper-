@@ -9,12 +9,18 @@
 package com.cryndal.browser.ui.browser
 
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -1943,6 +1949,8 @@ fun DownloadsSheet(
     onDeleteRecord: (DownloadRecord) -> Unit,
     onPlayMedia: (uriString: String, name: String) -> Unit,
     onClearRecords: () -> Unit,
+    onRedownload: (DownloadRecord) -> Unit,
+    onVisitSite: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1954,6 +1962,11 @@ fun DownloadsSheet(
     var selecting by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingBulkDelete by remember { mutableStateOf(false) }
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteFileToo by remember { mutableStateOf(false) }
+    var pendingRename by remember { mutableStateOf<DownloadRecord?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var pendingDetails by remember { mutableStateOf<DownloadRecord?>(null) }
     fun recKey(rec: DownloadRecord) = "${rec.uri}-${rec.timestamp}"
     fun deleteFile(rec: DownloadRecord) {
         try {
@@ -1963,6 +1976,99 @@ fun DownloadsSheet(
         } catch (_: Exception) { }
     }
     val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale("pt", "BR")) }
+    val fmtFull = remember { SimpleDateFormat("d 'de' MMM 'de' yyyy, HH:mm", Locale("pt", "BR")) }
+    fun openWith(rec: DownloadRecord) {
+        try {
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(rec.uri), rec.mime.ifEmpty { "*/*" })
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(i, "Abrir com"))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Nenhum app para abrir este arquivo", Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun shareRecord(rec: DownloadRecord) {
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = rec.mime.ifEmpty { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(rec.uri))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(share, "Compartilhar"))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Não foi possível compartilhar", Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun copyUrl(rec: DownloadRecord) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("url", rec.sourceUrl))
+        Toast.makeText(context, "URL copiada", Toast.LENGTH_SHORT).show()
+    }
+    fun renameRecord(rec: DownloadRecord, rawName: String) {
+        val newName = rawName.trim()
+        if (newName.isEmpty() || '/' in newName || '\\' in newName) {
+            Toast.makeText(context, "Nome inválido", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Thread {
+            var newUri: String? = null
+            try {
+                val uri = Uri.parse(rec.uri)
+                when (uri.scheme) {
+                    "file" -> {
+                        val src = java.io.File(uri.path.orEmpty())
+                        val dst = java.io.File(src.parentFile, newName)
+                        if (src.exists() && !dst.exists() && src.renameTo(dst)) {
+                            newUri = Uri.fromFile(dst).toString()
+                        }
+                    }
+                    "content" -> {
+                        if (DocumentsContract.isDocumentUri(context, uri)) {
+                            newUri = DocumentsContract.renameDocument(
+                                context.contentResolver, uri, newName
+                            )?.toString()
+                        }
+                        if (newUri == null) {
+                            val values = ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
+                            }
+                            if (context.contentResolver.update(uri, values, null, null) > 0) {
+                                newUri = rec.uri
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            // Nome real depois do rename (o provedor pode ajustar em conflito).
+            var finalName = newName
+            if (newUri != null) {
+                try {
+                    context.contentResolver.query(
+                        Uri.parse(newUri), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            c.getString(0)?.takeIf { it.isNotBlank() }?.let { finalName = it }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            Handler(Looper.getMainLooper()).post {
+                if (newUri != null) {
+                    PrefsStore.updateDownloadRecord(context, rec, finalName, newUri)
+                    Toast.makeText(context, "Renomeado para $finalName", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Não foi possível renomear. O arquivo pode ter sido movido ou apagado.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
 
     FullScreenPanel(onDismiss = onDismiss) {
         Column(
@@ -2406,57 +2512,85 @@ fun DownloadsSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (rec.sourceUrl.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("url", rec.sourceUrl))
-                                            Toast.makeText(context, Lang.t("লিংক কপি হয়েছে"), Toast.LENGTH_SHORT).show()
-                                        },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_content_copy),
-                                            contentDescription = Lang.t("লিংক কপি"),
-                                            tint = cs.onSurfaceVariant,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                                if (rec.uri.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = {
-                                            try {
-                                                val share = Intent(Intent.ACTION_SEND).apply {
-                                                    type = rec.mime.ifEmpty { "*/*" }
-                                                    putExtra(Intent.EXTRA_STREAM, Uri.parse(rec.uri))
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                }
-                                                context.startActivity(Intent.createChooser(share, Lang.t("শেয়ার করুন")))
-                                            } catch (_: Exception) {
-                                                Toast.makeText(context, Lang.t("শেয়ার করা যায়নি"), Toast.LENGTH_SHORT).show()
+                                if (!selecting) {
+                                    Box {
+                                        IconButton(
+                                            onClick = { menuKey = recKey(rec) },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_more_vert),
+                                                contentDescription = "Mais opções",
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuKey == recKey(rec),
+                                            onDismissRequest = { menuKey = null }
+                                        ) {
+                                            if (rec.uri.isNotEmpty()) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Abrir com", maxLines = 1, softWrap = false) },
+                                                    onClick = { menuKey = null; openWith(rec) }
+                                                )
                                             }
-                                        },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_share),
-                                            contentDescription = Lang.t("শেয়ার"),
-                                            tint = cs.onSurfaceVariant,
-                                            modifier = Modifier.size(17.dp)
-                                        )
+                                            if (rec.sourceUrl.startsWith("http", ignoreCase = true)) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Baixar novamente", maxLines = 1, softWrap = false) },
+                                                    onClick = { menuKey = null; onRedownload(rec) }
+                                                )
+                                            }
+                                            if (rec.pageUrl.startsWith("http", ignoreCase = true)) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Visitar o site", maxLines = 1, softWrap = false) },
+                                                    onClick = { menuKey = null; onVisitSite(rec.pageUrl) }
+                                                )
+                                            }
+                                            if (rec.sourceUrl.isNotEmpty()) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Copiar URL", maxLines = 1, softWrap = false) },
+                                                    onClick = { menuKey = null; copyUrl(rec) }
+                                                )
+                                            }
+                                            if (rec.uri.isNotEmpty()) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Excluir arquivo", maxLines = 1, softWrap = false) },
+                                                    onClick = {
+                                                        menuKey = null
+                                                        pendingDeleteFileToo = true
+                                                        pendingDelete = rec
+                                                    }
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text("Excluir registro", maxLines = 1, softWrap = false) },
+                                                onClick = {
+                                                    menuKey = null
+                                                    pendingDeleteFileToo = false
+                                                    pendingDelete = rec
+                                                }
+                                            )
+                                            if (rec.uri.isNotEmpty()) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Renomear", maxLines = 1, softWrap = false) },
+                                                    onClick = {
+                                                        menuKey = null
+                                                        renameText = rec.name
+                                                        pendingRename = rec
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Compartilhar", maxLines = 1, softWrap = false) },
+                                                    onClick = { menuKey = null; shareRecord(rec) }
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text("Detalhes", maxLines = 1, softWrap = false) },
+                                                onClick = { menuKey = null; pendingDetails = rec }
+                                            )
+                                        }
                                     }
-                                }
-                                IconButton(
-                                    onClick = { pendingDelete = rec },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = Lang.t("মুছুন"),
-                                        tint = cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
                                 }
                             }
                         }
@@ -2469,33 +2603,98 @@ fun DownloadsSheet(
     pendingDelete?.let { rec ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Excluir download?") },
+            title = { Text(if (pendingDeleteFileToo) "Excluir arquivo?" else "Excluir registro?") },
+            text = {
+                Text(
+                    if (pendingDeleteFileToo) {
+                        "\"${rec.name}\" será apagado do aparelho e sai da lista."
+                    } else {
+                        "\"${rec.name}\" sai da lista. O arquivo continua no aparelho."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (pendingDeleteFileToo) deleteFile(rec)
+                        onDeleteRecord(rec)
+                        pendingDelete = null
+                    }
+                ) { Text("Excluir", color = cs.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    pendingRename?.let { rec ->
+        AlertDialog(
+            onDismissRequest = { pendingRename = null },
+            title = { Text("Renomear") },
             text = {
                 Column {
-                    Text(rec.name)
-                    Spacer(Modifier.height(16.dp))
-                    TextButton(
-                        onClick = {
-                            deleteFile(rec)
-                            onDeleteRecord(rec)
-                            pendingDelete = null
-                        },
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text("Nome do arquivo") },
+                        singleLine = false,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Excluir arquivo do aparelho") }
-                    TextButton(
-                        onClick = {
-                            onDeleteRecord(rec)
-                            pendingDelete = null
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Excluir só da lista") }
-                    TextButton(
-                        onClick = { pendingDelete = null },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Cancelar") }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Manter a extensão no fim do nome (ex.: .apk, .mp4) evita o arquivo parar de abrir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
                 }
             },
-            confirmButton = {}
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRename = null
+                        renameRecord(rec, renameText)
+                    }
+                ) { Text("Salvar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRename = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    pendingDetails?.let { rec ->
+        AlertDialog(
+            onDismissRequest = { pendingDetails = null },
+            title = { Text("Detalhes") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DownloadDetailRow("Nome", rec.name)
+                    DownloadDetailRow(
+                        "Tamanho",
+                        if (rec.size > 0) "${Downloader.sizeText(rec.size)} (${rec.size} bytes)" else "Desconhecido"
+                    )
+                    if (rec.timestamp > 0L) {
+                        DownloadDetailRow("Baixado em", fmtFull.format(Date(rec.timestamp)))
+                    }
+                    DownloadDetailRow("Tipo", rec.mime.ifEmpty { "Desconhecido" })
+                    if (rec.sourceUrl.isNotEmpty()) {
+                        DownloadDetailRow("URL de origem", rec.sourceUrl)
+                    }
+                    if (rec.pageUrl.isNotEmpty()) {
+                        DownloadDetailRow("Página de origem", rec.pageUrl)
+                    }
+                    if (rec.uri.isNotEmpty()) {
+                        DownloadDetailRow("Local", Uri.decode(rec.uri))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pendingDetails = null }) { Text("Fechar") }
+            }
         )
     }
 
@@ -2567,6 +2766,18 @@ fun DownloadsSheet(
             },
             confirmButton = {}
         )
+    }
+}
+
+@Composable
+private fun DownloadDetailRow(label: String, value: String) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(text = value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
