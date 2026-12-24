@@ -1938,6 +1938,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {
             null
         }
+        // Decisão salva no banner (Permitir/Bloquear sem "só essa vez"):
+        // respeita sem perguntar de novo. Sem decisão, pergunta sempre.
+        if (AdBlock.isExternalAppAllowedForSite(originHost)) {
+            if (url.startsWith("intent://")) return handleIntentUrl(url)
+            try {
+                appCtx.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+            }
+            return true
+        }
+        if (AdBlock.isExternalAppBlockedForSite(originHost)) return true
         recordBlockedPopup(
             tab, url, pkg?.takeIf { it.isNotBlank() } ?: scheme,
             "External app needs confirmation",
@@ -5280,7 +5294,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         )
         if (tab.id == _activeTabId.value) {
             schedulePublishTabs()
-            showBlockedNavBanner(url, host, reason, isPopup = false)
+            showBlockedNavBanner(
+                url, host, reason, isPopup = false,
+                originHost = try { Uri.parse(tab.url).host.orEmpty() } catch (_: Exception) { "" },
+                needsDecision = true
+            )
         }
     }
 
@@ -5302,17 +5320,36 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             needsDecision = needsDecision
         )
         blockedBannerJob = viewModelScope.launch {
-            delay(if (needsDecision) 15000L else 6000L)
+            delay(15000L)
             _blockedNavBanner.value = null
         }
     }
 
+    // Bloquear (sem "só essa vez"): grava a decisão pro site de origem.
     fun blockPopupForSite() {
         val banner = _blockedNavBanner.value ?: return
-        if (banner.originHost.isNotBlank()) {
-            AdBlock.setPopupDecisionForSite(appCtx, banner.originHost, allow = false)
-        }
+        persistBlockedNavDecision(banner, allow = false)
         dismissBlockedNavBanner()
+    }
+
+    // Bloquear só essa vez (menu ⋮): fecha o banner, não grava nada.
+    fun blockBlockedNavOnce() {
+        dismissBlockedNavBanner()
+    }
+
+    private fun isExternalNavUrl(url: String): Boolean =
+        !url.startsWith("http://") && !url.startsWith("https://")
+
+    private fun persistBlockedNavDecision(banner: BlockedNavBanner, allow: Boolean) {
+        if (banner.originHost.isBlank()) return
+        when {
+            isExternalNavUrl(banner.url) ->
+                AdBlock.setExternalAppDecisionForSite(appCtx, banner.originHost, allow)
+            !banner.isPopup ->
+                AdBlock.setRedirectAllowedForSite(appCtx, banner.originHost, allow)
+            else ->
+                AdBlock.setPopupDecisionForSite(appCtx, banner.originHost, allow)
+        }
     }
 
     fun dismissBlockedNavBanner() {
@@ -5320,12 +5357,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _blockedNavBanner.value = null
     }
 
-    fun openBlockedNavAnyway() {
+    // Permitir (sem "só essa vez"): abre e grava a decisão pro site.
+    fun openBlockedNavAnyway() = openBlockedNav(persistDecision = true)
+
+    // Permitir só essa vez (menu ⋮): abre uma vez, não grava nada.
+    fun openBlockedNavOnce() = openBlockedNav(persistDecision = false)
+
+    private fun openBlockedNav(persistDecision: Boolean) {
         val banner = _blockedNavBanner.value ?: return
         dismissBlockedNavBanner()
-        if (banner.originHost.isNotBlank()) {
-            AdBlock.setPopupDecisionForSite(appCtx, banner.originHost, allow = true)
-        }
+        if (persistDecision) persistBlockedNavDecision(banner, allow = true)
         val dom = AdBlock.registrableDomain(banner.host)
         activeHolder()?.let { it.lastApprovedRedirectDomain = dom }
         when {

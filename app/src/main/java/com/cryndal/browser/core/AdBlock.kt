@@ -91,6 +91,8 @@ object AdBlock {
     private const val PREF_BUILTIN_LISTS_V2 = "adblock_builtin_lists_v2"
     private const val PREF_POPUP_ALLOW_SITES = "adblock_popup_allow_sites"
     private const val PREF_POPUP_BLOCK_SITES = "adblock_popup_block_sites"
+    private const val PREF_EXTERNAL_ALLOW_SITES = "adblock_external_allow_sites"
+    private const val PREF_EXTERNAL_BLOCK_SITES = "adblock_external_block_sites"
     private const val PREF_BLOCKED_POPUPS = "adblock_blocked_popups_total"
 
     const val POPUP_BLOCK = "block"
@@ -538,6 +540,33 @@ object AdBlock {
         if (allow) { allowSet.add(h); blockSet.remove(h) } else { blockSet.add(h); allowSet.remove(h) }
         writeHostSet(prefs, PREF_POPUP_ALLOW_SITES, allowSet)
         writeHostSet(prefs, PREF_POPUP_BLOCK_SITES, blockSet)
+    }
+
+    // ---- External-app site decisions (banner Permitir/Bloquear) ----
+
+    fun isExternalAppAllowedForSite(host: String?): Boolean {
+        val h = cleanHost(host)
+        if (h.isEmpty()) return false
+        val prefs = appContext?.let { PrefsStore.prefs(it) } ?: return false
+        return matchesHostSet(h, readHostSet(prefs, PREF_EXTERNAL_ALLOW_SITES))
+    }
+
+    fun isExternalAppBlockedForSite(host: String?): Boolean {
+        val h = cleanHost(host)
+        if (h.isEmpty()) return false
+        val prefs = appContext?.let { PrefsStore.prefs(it) } ?: return false
+        return matchesHostSet(h, readHostSet(prefs, PREF_EXTERNAL_BLOCK_SITES))
+    }
+
+    fun setExternalAppDecisionForSite(context: Context, host: String, allow: Boolean) {
+        val h = cleanHost(host)
+        if (h.isEmpty()) return
+        val prefs = PrefsStore.prefs(context)
+        val allowSet = readHostSet(prefs, PREF_EXTERNAL_ALLOW_SITES).toMutableSet()
+        val blockSet = readHostSet(prefs, PREF_EXTERNAL_BLOCK_SITES).toMutableSet()
+        if (allow) { allowSet.add(h); blockSet.remove(h) } else { blockSet.add(h); allowSet.remove(h) }
+        writeHostSet(prefs, PREF_EXTERNAL_ALLOW_SITES, allowSet)
+        writeHostSet(prefs, PREF_EXTERNAL_BLOCK_SITES, blockSet)
     }
 
     fun blockedPopupsTotal(context: Context): Int =

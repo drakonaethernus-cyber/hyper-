@@ -74,6 +74,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1315,7 +1317,11 @@ fun BrowserScreen(
                 }
             }
 
-            // Floating Blocked Popup / Redirect Banner with "Open anyway"
+            // Floating Blocked Popup / Redirect Banner.
+            // Texto em linhas próprias (nunca espremido pelos botões, fonte
+            // grande incluída) e ações numa fileira embaixo: Bloquear /
+            // Permitir gravam a decisão do site; o menu ⋮ traz as opções
+            // "só essa vez", que não gravam nada.
             blockedNavBanner?.let { banner ->
                 if (!findVisible && !isFullscreenBrowser && overlay == BrowserOverlay.NONE &&
                     !readAloud.isActive && !autoScroll.isActive && !markAdActive &&
@@ -1331,47 +1337,65 @@ fun BrowserScreen(
                             .widthIn(max = 520.dp)
                             .testTag("blocked_nav_banner")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp)
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_shield),
-                                contentDescription = null,
-                                tint = cs.inversePrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (banner.isPopup) Lang.t("পপআপ ব্লক হয়েছে") else Lang.t("রিডাইরেক্ট ব্লক হয়েছে"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.inverseOnSurface.copy(alpha = 0.82f)
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_shield),
+                                    contentDescription = null,
+                                    tint = cs.inversePrimary,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(20.dp)
                                 )
-                                Text(
-                                    text = if (banner.originHost.isNotBlank() && banner.originHost != banner.host) {
-                                        banner.originHost + " \u2192 " + banner.host
-                                    } else banner.host,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = cs.inverseOnSurface
-                                )
-                                if (banner.reason.isNotBlank()) {
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = banner.reason,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        text = if (banner.isPopup) Lang.t("পপআপ ব্লক হয়েছে") else Lang.t("রিডাইরেক্ট ব্লক হয়েছে"),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.inverseOnSurface.copy(alpha = 0.72f)
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.inverseOnSurface.copy(alpha = 0.82f)
+                                    )
+                                    Text(
+                                        text = if (banner.originHost.isNotBlank() && banner.originHost != banner.host) {
+                                            banner.originHost + " \u2192 " + banner.host
+                                        } else banner.host,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = cs.inverseOnSurface
+                                    )
+                                    if (banner.reason.isNotBlank()) {
+                                        Text(
+                                            text = banner.reason,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.inverseOnSurface.copy(alpha = 0.72f)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = viewModel::dismissBlockedNavBanner,
+                                    modifier = Modifier.testTag("blocked_nav_dismiss")
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = stringResource(R.string.cd_close),
+                                        tint = cs.inverseOnSurface,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                            if (banner.needsDecision) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 TextButton(
                                     onClick = viewModel::blockPopupForSite,
                                     modifier = Modifier.testTag("blocked_nav_block_site")
@@ -1379,30 +1403,70 @@ fun BrowserScreen(
                                     Text(
                                         text = Lang.t("ব্লক করুন"),
                                         color = cs.inverseOnSurface,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
-                            }
-                            TextButton(
-                                onClick = viewModel::openBlockedNavAnyway,
-                                modifier = Modifier.testTag("blocked_nav_open_anyway")
-                            ) {
-                                Text(
-                                    text = if (banner.needsDecision) Lang.t("অনুমতি দিন") else Lang.t("তবুও খুলুন"),
-                                    color = cs.inversePrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            IconButton(
-                                onClick = viewModel::dismissBlockedNavBanner,
-                                modifier = Modifier.testTag("blocked_nav_dismiss")
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = stringResource(R.string.cd_close),
-                                    tint = cs.inverseOnSurface,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                TextButton(
+                                    onClick = viewModel::openBlockedNavAnyway,
+                                    modifier = Modifier.testTag("blocked_nav_open_anyway")
+                                ) {
+                                    Text(
+                                        text = Lang.t("অনুমতি দিন"),
+                                        color = cs.inversePrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                Box {
+                                    var menuOpen by remember(banner.url) { mutableStateOf(false) }
+                                    IconButton(
+                                        onClick = { menuOpen = true },
+                                        modifier = Modifier.testTag("blocked_nav_more")
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_more_vert),
+                                            contentDescription = "Mais opções",
+                                            tint = cs.inverseOnSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = menuOpen,
+                                        onDismissRequest = { menuOpen = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    Lang.t("শুধু এবার অনুমতি দিন"),
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            onClick = {
+                                                menuOpen = false
+                                                viewModel.openBlockedNavOnce()
+                                            },
+                                            modifier = Modifier.testTag("blocked_nav_allow_once")
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    Lang.t("শুধু এবার ব্লক করুন"),
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            onClick = {
+                                                menuOpen = false
+                                                viewModel.blockBlockedNavOnce()
+                                            },
+                                            modifier = Modifier.testTag("blocked_nav_block_once")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

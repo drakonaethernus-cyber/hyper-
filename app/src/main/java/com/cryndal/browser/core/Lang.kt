@@ -624,6 +624,8 @@ object Lang {
         "এই সাইট" to "This site",
         "অনুরোধ করা হয়েছে" to "Requests access to",
         "অনুমতি দিন" to "Allow",
+        "শুধু এবার অনুমতি দিন" to "Allow only this time",
+        "শুধু এবার ব্লক করুন" to "Block only this time",
         "মাইক্রোফোন" to "Microphone",
         "ক্যামেরা" to "Camera",
         "সুরক্ষিত মিডিয়া প্লেব্যাক" to "Protected media playback",
