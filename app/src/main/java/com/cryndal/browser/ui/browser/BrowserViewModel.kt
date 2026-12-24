@@ -996,9 +996,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 isIncognito = h.isIncognito,
                 isLoading = h.isLoading,
                 progress = h.progress,
+                // Voltar é só desta aba: histórico da própria WebView ou a
+                // origem guardada nela. Nada de aba que abriu nem do
+                // histórico global (páginas de outras janelas).
                 canGoBack = (h.webView?.canGoBack() ?: false) ||
-                    h.openerTabId != null || !h.returnUrl.isNullOrEmpty() ||
-                    _history.value.any { it.url != h.url && isRealPage(it.url) },
+                    !h.returnUrl.isNullOrEmpty(),
                 canGoForward = h.webView?.canGoForward() ?: false,
                 blockedAds = h.blockedAds,
                 blockedPopups = h.blockedPopups,
@@ -1235,30 +1237,37 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 return false
             }
-            // External app / intent opened by a page: ad clicks must not
-            // throw the user into another app without the popup policy.
-            if (isRealPage(tab.url) && !isHomeUrl(tab.url) &&
-                shouldBlockExternalApp(tab, u, request?.hasGesture() == true)
+            // Quadro interno (anúncio em iframe) tentando app externo:
+            // bloqueia em silêncio, sem banner nem trocar a página.
+            if (request?.isForMainFrame == false) return true
+            // App externo nunca abre sozinho, venha de onde vier (página,
+            // anúncio, popup ou aba nova com esquema externo): com versão
+            // web (fallback) fica no Hyper; sem ela, só abre se o usuário
+            // confirmar no banner. Exceção: link de contato tocado por ele
+            // (ligar/e-mail/SMS/mapa), que já é a confirmação.
+            val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+            if (request?.hasGesture() == true &&
+                scheme in setOf("tel", "mailto", "sms", "smsto", "geo")
             ) {
+                return try {
+                    val i = Intent(Intent.ACTION_VIEW, uri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    appCtx.startActivity(i)
+                    true
+                } catch (_: Exception) {
+                    true
+                }
+            }
+            val fallback = externalFallbackUrl(u)
+            if (!fallback.isNullOrEmpty()) {
+                if (isRealPage(tab.url) && tab.url != fallback) {
+                    tab.returnUrl = tab.url
+                }
+                view?.loadUrl(fallback)
                 return true
             }
-            if (u.startsWith("intent://")) {
-                tab.returnUrl = tab.url
-                val fallback = try { Intent.parseUri(u, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") } catch (_: Exception) { null }
-                if (!fallback.isNullOrEmpty() && (fallback.startsWith("http://") || fallback.startsWith("https://"))) {
-                    view?.loadUrl(fallback); return true
-                }
-                return handleIntentUrl(u)
-            }
-            return try {
-                val i = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                appCtx.startActivity(i)
-                true
-            } catch (_: Exception) {
-                true
-            }
+            return requestExternalAppConfirmation(tab, u)
         }
 
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -1606,6 +1615,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             resultMsg: Message?
         ): Boolean {
             val href = view?.hitTestResult?.extra
+            // Janela nova apontando para app externo: não cria aba em
+            // branco nem abre o app. Com fallback web, a versão web abre
+            // em aba nova; sem fallback, pede confirmação no banner.
+            if (!href.isNullOrEmpty() && !href.startsWith("http://") &&
+                !href.startsWith("https://") && href != "about:blank"
+            ) {
+                val fallback = externalFallbackUrl(href)
+                if (!fallback.isNullOrEmpty()) {
+                    openTab(fallback, tab.isIncognito)
+                    return true
+                }
+                requestExternalAppConfirmation(tab, href)
+                return false
+            }
             val adBlockOn = prefs.getBoolean("adblock", true)
             val pageHost = try { Uri.parse(tab.url).host } catch (_: Exception) { null }
             val fromHome = isHomeUrl(tab.url) || !isRealPage(tab.url)
@@ -1864,6 +1887,64 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val pending = _pendingSsl.value ?: return
         _pendingSsl.value = null
         if (proceed) pending.handler.proceed() else pending.handler.cancel()
+    }
+
+    // Versão web de um link de app externo (intent:// ou esquema próprio
+    // tipo meli://), quando o próprio link traz uma. Só http/https vale.
+    private fun externalFallbackUrl(url: String): String? {
+        val candidates = mutableListOf<String?>()
+        if (url.startsWith("intent://")) {
+            candidates += try {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                    .getStringExtra("browser_fallback_url")
+            } catch (_: Exception) {
+                null
+            }
+        }
+        candidates += try {
+            Uri.parse(url).getQueryParameter("S.browser_fallback_url")
+        } catch (_: Exception) {
+            null
+        }
+        candidates += try {
+            Uri.parse(url).getQueryParameter("browser_fallback_url")
+        } catch (_: Exception) {
+            null
+        }
+        return candidates.firstOrNull { c ->
+            c != null && (c.startsWith("http://") || c.startsWith("https://"))
+        }
+    }
+
+    // Não abre o app: mostra o banner e só openBlockedNavAnyway (toque do
+    // usuário em "Permitir") lança o intent de verdade.
+    private fun requestExternalAppConfirmation(tab: TabHolder, url: String): Boolean {
+        val scheme = url.substringBefore(':').lowercase(Locale.US)
+        val pkg = if (url.startsWith("intent://")) {
+            try {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).`package`
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val originHost = try {
+            Uri.parse(tab.url).host
+        } catch (_: Exception) {
+            null
+        } ?: try {
+            Uri.parse(tab.openerUrl.orEmpty()).host
+        } catch (_: Exception) {
+            null
+        }
+        recordBlockedPopup(
+            tab, url, pkg?.takeIf { it.isNotBlank() } ?: scheme,
+            "External app needs confirmation",
+            originHost = originHost.orEmpty(),
+            needsDecision = true
+        )
+        return true
     }
 
     private fun handleIntentUrl(url: String): Boolean {
@@ -2677,39 +2758,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun goBack(): Boolean {
         val h = activeHolder() ?: return false
         val wv = h.webView ?: return false
-        val opener = h.openerTabId?.takeIf { id -> holders.any { it.id == id } }
-        val currentDom = AdBlock.registrableDomain(try { Uri.parse(h.url).host } catch (_: Exception) { null })
-        val openerDom = AdBlock.registrableDomain(try { Uri.parse(h.openerUrl.orEmpty()).host } catch (_: Exception) { null })
-        // Aba popup de outro domínio: voltar fecha popup e retorna à origem,
-        // sem prender em tela preta nem histórico do anúncio.
-        if (opener != null && currentDom.isNotEmpty() && openerDom.isNotEmpty() && currentDom != openerDom) {
-            closeTab(h.id, showUndo = false)
-            performSelectTab(opener)
-            return true
-        }
+        // Voltar nunca troca de aba/janela: só anda no histórico desta
+        // aba. Aba popup não fecha nem volta para a aba que a abriu, e o
+        // histórico global (páginas de outras janelas) não entra aqui.
         if (wv.canGoBack()) {
             wv.goBack()
             return true
         }
-        if (opener != null) {
-            closeTab(h.id, showUndo = false)
-            performSelectTab(opener)
-            return true
-        }
+        // Origem guardada nesta mesma aba (redirect/intent que substituiu
+        // a página): volta para ela sem sair da aba.
         val origin = h.returnUrl
         if (!origin.isNullOrEmpty() && origin != h.url && isRealPage(origin)) {
             h.returnUrl = null
             wv.loadUrl(origin)
             return true
         }
-        // Nunca prender o usuário: se a aba perdeu o passo anterior
-        // (redirecionamento substituiu a página), volta para a última
-        // página diferente registrada no histórico.
-        val previous = _history.value.firstOrNull { it.url != h.url && isRealPage(it.url) }
-        if (previous != null) {
-            wv.loadUrl(previous.url)
-            return true
-        }
+        // Fim do histórico desta aba: quem chamou decide (sair do app).
         return false
     }
 
@@ -5164,45 +5228,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val crossDomain = AdBlock.registrableDomain(targetHost) != AdBlock.registrableDomain(pageHost)
         if (!crossDomain) return PopupVerdict.ALLOW
         return if (policy == AdBlock.POPUP_ASK) PopupVerdict.ASK else PopupVerdict.BLOCK
-    }
-
-    private fun shouldBlockExternalApp(tab: TabHolder, url: String, hasGesture: Boolean): Boolean {
-        if (!prefs.getBoolean("adblock", true)) return false
-        val policy = AdBlock.popupPolicy(prefs)
-        if (policy == AdBlock.POPUP_ALLOW) return false
-        val pageHost = try { Uri.parse(tab.url).host } catch (_: Exception) { null }
-        if (AdBlock.isSiteAllowlisted(pageHost) || AdBlock.isPopupAllowedForSite(pageHost)) return false
-        val scheme = url.substringBefore(':').lowercase(Locale.US)
-        // Direct contact links tapped by the user stay working.
-        if (hasGesture && scheme in setOf("tel", "mailto", "sms", "smsto", "geo")) return false
-        val fallback = try {
-            Uri.parse(url).getQueryParameter("S.browser_fallback_url")
-        } catch (_: Exception) { null }
-        val targetHost = try {
-            Uri.parse(fallback ?: url).host
-        } catch (_: Exception) { null }
-        val knownAd = !fallback.isNullOrEmpty() && AdBlock.evaluateRequest(
-            requestUrl = fallback,
-            requestHost = targetHost,
-            pageUrl = tab.url,
-            isPopup = true
-        ).blocked
-        if (!hasGesture || knownAd || AdBlock.isPopupBlockedForSite(pageHost) ||
-            policy == AdBlock.POPUP_BLOCK
-        ) {
-            recordBlockedPopup(
-                tab, url, targetHost.orEmpty().ifBlank { scheme },
-                "External app blocked", originHost = pageHost.orEmpty(),
-                needsDecision = policy == AdBlock.POPUP_ASK && !knownAd
-            )
-            return true
-        }
-        recordBlockedPopup(
-            tab, url, targetHost.orEmpty().ifBlank { scheme },
-            "External app needs confirmation", originHost = pageHost.orEmpty(),
-            needsDecision = true
-        )
-        return true
     }
 
     private fun recordBlockedPopup(
