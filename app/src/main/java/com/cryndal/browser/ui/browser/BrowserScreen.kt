@@ -193,7 +193,6 @@ fun BrowserScreen(
     val tubeInstallPhase by viewModel.tubeInstallPhase.collectAsState()
     val downloadPicker by viewModel.downloadPicker.collectAsState()
     val downloadConfirm by viewModel.downloadConfirm.collectAsState()
-    val pendingTorrent by viewModel.pendingTorrent.collectAsState()
     val translateSheet by viewModel.translateSheet.collectAsState()
     val langPickerSheet by viewModel.langPickerSheet.collectAsState()
     val siteEditor by viewModel.siteEditor.collectAsState()
@@ -1618,7 +1617,6 @@ fun BrowserScreen(
                 viewModel.openPlayer(uri, name)
             },
             onClearRecords = { PrefsStore.clearDownloads(context) },
-            onAddMagnet = viewModel::startTorrent,
             onDismiss = { viewModel.setOverlay(BrowserOverlay.NONE) }
         )
 
@@ -1835,133 +1833,6 @@ fun BrowserScreen(
             data = confirm,
             onConfirm = viewModel::confirmDownload,
             onDismiss = viewModel::dismissDownloadConfirm
-        )
-    }
-
-    pendingTorrent?.let {
-        // Mesma escolha de pasta da janela de download normal.
-        var folder by remember(pendingTorrent) {
-            mutableStateOf(
-                com.cryndal.browser.media.DownloadFolder.normalize(
-                    com.cryndal.browser.media.DownloadFolder.current(context)
-                )
-            )
-        }
-        var favorites by remember(pendingTorrent) {
-            mutableStateOf(com.cryndal.browser.media.DownloadFolder.favorites(context))
-        }
-        val folderPicker = rememberLauncherForActivityResult(
-            ActivityResultContracts.OpenDocumentTree()
-        ) { uri ->
-            if (uri != null) {
-                folder = com.cryndal.browser.media.DownloadFolder.remember(context, uri)
-                favorites = com.cryndal.browser.media.DownloadFolder.favorites(context)
-            }
-        }
-        AlertDialog(
-            onDismissRequest = viewModel::dismissTorrent,
-            title = { Text("Baixar torrent?") },
-            text = {
-                val name = try {
-                    android.net.Uri.parse(pendingTorrent).getQueryParameter("dn")
-                        ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
-                } catch (_: Exception) { null }
-                Column {
-                    if (!name.isNullOrBlank()) {
-                        Text(name, fontWeight = FontWeight.Bold, maxLines = 2)
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    Text(
-                        "Tamanho e arquivos só aparecem depois de achar as fontes. " +
-                            "Enquanto baixa, ele também envia pedaços pra outros; ao terminar, para de enviar."
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text("Pasta de destino", style = MaterialTheme.typography.labelMedium)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                folder = com.cryndal.browser.media.DownloadFolder.rememberValue(
-                                    context,
-                                    com.cryndal.browser.media.DownloadFolder.SYSTEM_DOWNLOADS
-                                )
-                            }
-                            .height(38.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = com.cryndal.browser.media.DownloadFolder
-                                .isSystemDownloads(folder),
-                            onClick = {
-                                folder = com.cryndal.browser.media.DownloadFolder.rememberValue(
-                                    context,
-                                    com.cryndal.browser.media.DownloadFolder.SYSTEM_DOWNLOADS
-                                )
-                            },
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            com.cryndal.browser.media.DownloadFolder.SYSTEM_DOWNLOADS_LABEL,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1
-                        )
-                    }
-                    favorites.forEach { favorite ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    folder = com.cryndal.browser.media.DownloadFolder
-                                        .rememberValue(context, favorite.folder)
-                                }
-                                .height(38.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = folder == favorite.folder,
-                                onClick = {
-                                    folder = com.cryndal.browser.media.DownloadFolder
-                                        .rememberValue(context, favorite.folder)
-                                },
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Text(
-                                favorite.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .clickable { folderPicker.launch(null) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Escolher pasta…",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        com.cryndal.browser.media.DownloadFolder.rememberValue(context, folder)
-                        viewModel.confirmTorrent()
-                    },
-                    enabled = folder.isNotEmpty()
-                ) { Text("Baixar") }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissTorrent) { Text("Cancelar") }
-            }
         )
     }
 

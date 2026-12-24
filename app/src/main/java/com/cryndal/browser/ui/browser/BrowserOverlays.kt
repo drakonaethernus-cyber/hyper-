@@ -1943,14 +1943,11 @@ fun DownloadsSheet(
     onDeleteRecord: (DownloadRecord) -> Unit,
     onPlayMedia: (uriString: String, name: String) -> Unit,
     onClearRecords: () -> Unit,
-    onAddMagnet: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showMagnetDialog by remember { mutableStateOf(false) }
-    var magnetText by remember { mutableStateOf("") }
     var filterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Active, 2 = Completed
     var pendingDelete by remember { mutableStateOf<DownloadRecord?>(null) }
     var pendingClear by remember { mutableStateOf(false) }
@@ -2010,53 +2007,6 @@ fun DownloadsSheet(
                         }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedButton(
-                onClick = { showMagnetDialog = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Baixar torrent por link magnético", maxLines = 1, softWrap = false)
-            }
-
-            if (showMagnetDialog) {
-                AlertDialog(
-                    onDismissRequest = { showMagnetDialog = false },
-                    title = { Text("Link magnético") },
-                    text = {
-                        Column {
-                            Text(
-                                "Cole o link magnet: do torrent. Ele baixa aqui nos Downloads.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = magnetText,
-                                onValueChange = { magnetText = it },
-                                placeholder = { Text("magnet:?xt=urn:btih:…") },
-                                modifier = Modifier.fillMaxWidth(),
-                                maxLines = 3
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                val link = magnetText.trim()
-                                if (link.isNotEmpty()) {
-                                    onAddMagnet(link)
-                                    magnetText = ""
-                                    showMagnetDialog = false
-                                }
-                            }
-                        ) { Text("Baixar") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showMagnetDialog = false }) { Text("Cancelar") }
-                    }
-                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))

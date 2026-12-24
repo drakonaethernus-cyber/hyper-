@@ -115,7 +115,6 @@ import com.cryndal.browser.media.MediaCandidate
 import com.cryndal.browser.media.MediaFinder
 import com.cryndal.browser.media.Notify
 import com.cryndal.browser.media.Pot
-import com.cryndal.browser.media.TorrentDownloader
 import com.cryndal.browser.media.Tube
 import com.cryndal.browser.media.TubeInstaller
 import com.cryndal.browser.media.Updater
@@ -354,8 +353,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val downloadPicker: StateFlow<DownloadPickerData?> = _downloadPicker.asStateFlow()
     private val _downloadConfirm = MutableStateFlow<DownloadConfirmData?>(null)
     val downloadConfirm: StateFlow<DownloadConfirmData?> = _downloadConfirm.asStateFlow()
-    private val _pendingTorrent = MutableStateFlow<String?>(null)
-    val pendingTorrent: StateFlow<String?> = _pendingTorrent.asStateFlow()
 
     private val _translateSheet = MutableStateFlow(false)
     val translateSheet: StateFlow<Boolean> = _translateSheet.asStateFlow()
@@ -1203,10 +1200,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 target?.let { view?.loadUrl(it) } ?: view?.loadUrl(homeUrl())
                 return true
             }
-            if (TorrentDownloader.isMagnet(u)) {
-                _pendingTorrent.value = u
-                return true
-            }
             if (u.startsWith("hyper://search")) {
                 val q = uri.getQueryParameter("q").orEmpty()
                 val eng = uri.getQueryParameter("engine")
@@ -1250,6 +1243,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return true
             }
             if (u.startsWith("intent://")) {
+                tab.returnUrl = tab.url
+                val fallback = try { Intent.parseUri(u, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") } catch (_: Exception) { null }
+                if (!fallback.isNullOrEmpty() && (fallback.startsWith("http://") || fallback.startsWith("https://"))) {
+                    view?.loadUrl(fallback); return true
+                }
                 return handleIntentUrl(u)
             }
             return try {
@@ -2633,12 +2631,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun go(rawInput: String) {
         val input = rawInput.trim()
         if (input.isEmpty()) return
-        if (TorrentDownloader.isMagnet(input)) {
-            _isUrlFocused.value = false
-            _suggestions.value = emptyList()
-            _pendingTorrent.value = input
-            return
-        }
         val url = toUrlOrSearch(input)
         val active = activeHolder()
         if (active != null && !active.isIncognito && isRealPage(url) &&
@@ -6710,19 +6702,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun startTorrent(magnet: String) {
-        _pendingTorrent.value = magnet
-    }
-
-    fun confirmTorrent() {
-        val magnet = _pendingTorrent.value ?: return
-        _pendingTorrent.value = null
-        TorrentDownloader.start(appCtx, magnet)
-    }
-
-    fun dismissTorrent() {
-        _pendingTorrent.value = null
-    }
 
     fun togglePauseDownload(id: String) {
         Downloader.togglePause(appCtx, id)
